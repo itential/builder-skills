@@ -5,6 +5,8 @@ release tag — what every tool's update installs.
 
 ## Unreleased
 
+- Fixed the canvas layout guidance in `builder-agent`: fork branches were placed at `spine±264`, but a task box in Studio is about 262 units wide, so tasks in neighbouring columns touched. The convention is now `spine±360`, the example coordinates match, and the layout-verification snippet reports any two tasks closer than 322 horizontally and 90 vertically instead of only checking for the column offset
+
 ## 2.4.1
 
 - Changed the auth helper to also write a curl config, `.auth.curl` (mode 600), and the skills to make every call with `curl -K` instead of building the header from `.auth.json` in a shell one-liner: the token never appears in a command, and there's no one-liner for a smaller model to get wrong. The skills that log in now also say in their description not to read `.env`, since only the description is in context before a skill loads; in testing, a model opened `.env` before loading the skill. Matches admin-skills and operator-skills
