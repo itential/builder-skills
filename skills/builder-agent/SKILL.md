@@ -468,7 +468,7 @@ If both success and error need to reach `workflow_end`, route error to an interm
 - [ ] If a `query` downstream of a `childJob` returns null despite the child succeeding: `"obj": "$var.<childJobId>.job_details"` is a stale `incomingRefs` entry (not a platform-version issue). Fix: insert a `merge` task between childJob and query using `{"task": "<childJobId>", "variable": "job_details"}` in `data_to_merge`, then point `obj` to `$var.<mergeId>.merged_object` (see Guide 4)
 - [ ] childJob has `actor: "job"`, all others have `actor: "Pronghorn"`
 - [ ] `workflow_end` transition is empty `{}`
-- [ ] Canvas layout follows the vertical spacing convention — non-forked sequences on a constant-x spine, fork branches offset to `spine±264` and stay in their own column until convergence
+- [ ] Canvas layout follows the vertical spacing convention — non-forked sequences on a constant-x spine, fork branches offset to `spine±360` (a task box is ~262 wide: tasks must never touch) and stay in their own column until convergence
 - [ ] No transition lines cross task nodes (the spine column is empty between a fork and its convergence point)
 - [ ] Sequential y-delta ~108px (tight grid)
 - [ ] **LCM Create actions only:** the instance-write merge task's `data_to_merge` covers every field in the resource model's `schema.required` array — missing even one field causes an instance write failure after provisioning (resources are orphaned from LCM). Read the model's `schema.required` before building the merge task: `jq '.schema.required' assets/helpers/assets/lcm/<model>.json`
@@ -1196,12 +1196,12 @@ Workflows are laid out **top-to-bottom (vertical)** by default — this is the I
 | Rule | Value |
 |------|-------|
 | Sequential tasks (y-delta) | +108px |
-| Fork branch offset from spine (x-delta) | ±264px |
+| Fork branch offset from spine (x-delta) | ±360px (never less than ~320: a task box is ~262px wide, so 264 puts neighbouring columns edge to edge) |
 | Spine x | a constant column (e.g. `x=600`) |
 
 **Clean canvas principles:**
 - The **spine is a constant `x`** — non-forked sequences (start, single-thread tasks, end, convergence points) sit on it.
-- **Forks split off the spine** — at a fork point, both outgoing branches leave the spine column. Place one at `spine - 264` and the other at `spine + 264`. The spine column stays empty between the fork and the convergence point so transition lines don't cross task nodes. Direction (which branch goes left vs. right) is the engineer's call — pick whatever keeps the picture clean.
+- **Forks split off the spine** — at a fork point, both outgoing branches leave the spine column. Place one at `spine - 360` and the other at `spine + 360`. The spine column stays empty between the fork and the convergence point so transition lines don't cross task nodes. Direction (which branch goes left vs. right) is the engineer's call — pick whatever keeps the picture clean.
 - **Branches stay in their own column** until they converge.
 - **Convergence tasks** (workflow_end, merges, error sinks) return to the spine `x`.
 - **Tight y-spacing** — the canvas grid is dense; ~108px between sequential rows reads well. Don't pad to +250 or +360.
@@ -1212,8 +1212,8 @@ Example — fork with a shared error handler (same pattern as ServiceNow "Create
 workflow_start                        (x=600, y=200)
 e1a1 merge                            (x=600, y=312)
 a1b2 createCR  ── fork point ──       (x=600, y=420)
-b2c3 query   [success branch]         (x=336, y=540)
-c3d4 updateCR [success branch]        (x=336, y=636)   ef01 newVar [shared error handler]  (x=864, y=636)
+b2c3 query   [success branch]         (x=240, y=540)
+c3d4 updateCR [success branch]        (x=240, y=636)   ef01 newVar [shared error handler]  (x=960, y=636)
 workflow_end                          (x=600, y=804)
 ```
 
@@ -1248,8 +1248,17 @@ for tid, t in tasks.items():
     if tid in ("workflow_start", "workflow_end"):
         continue
     x = t["nodeLocation"]["x"]
-    if x != spine and abs(x - spine) != 264:
-        violations.append(f"{tid} ({t.get('summary') or t.get('name')}): x={x}, not spine ({spine}) or spine±264")
+    if x != spine and abs(x - spine) != 360:
+        violations.append(f"{tid} ({t.get('summary') or t.get('name')}): x={x}, not spine ({spine}) or spine±360")
+
+# Tasks must not touch: a task box is ~262 wide and ~60 high, so two tasks collide when
+# they are closer than 262+60 horizontally AND closer than 60+30 vertically.
+ids = [k for k in tasks if k not in ("workflow_start", "workflow_end")]
+for i, a in enumerate(ids):
+    for b in ids[i + 1:]:
+        pa, pb = tasks[a]["nodeLocation"], tasks[b]["nodeLocation"]
+        if abs(pa["x"] - pb["x"]) < 322 and abs(pa["y"] - pb["y"]) < 90:
+            violations.append(f"{a} and {b} touch on the canvas (dx={abs(pa['x'] - pb['x'])}, dy={abs(pa['y'] - pb['y'])})")
 
 # Flag any task whose incoming transitions come from tasks with wildly different y —
 # a large y-gap into a task usually means an earlier removal/reorder left a stale position.
