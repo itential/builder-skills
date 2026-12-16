@@ -93,6 +93,11 @@ Each rule is stated here once; later sections refer back.
 19. **`"version": "latest"` follows every import of the skill**, and every import adds a version — even an unchanged one. Pin a number (`"version": 2`) on an agent that must not change underneath you.
 20. **Deleting a skill doesn't check who uses it.** The delete succeeds and each agent's entry turns to `"state": "missing"`. Check `GET /agent-project-service/skills/{skillId}/affected-agents` first.
 
+**Workflows as tools**
+21. **A workflow used as an agent tool returns its job variables as the tool result.** Every job variable, including the inputs, `_id` and `initiator`, enters the agent's context. Keep only job variables that carry output the agent's use case needs. Pass intermediate data between tasks by task reference (`$var.<taskId>.<outVar>`), and never store a whole adapter response as a job variable. Check the job variables after every test run.
+22. **A status workflow an agent calls holds until a terminal state.** Loop inside the workflow (evaluation, delay, re-check) instead of having the agent poll. Cap the number of polls and keep the total hold under the agent's tool-call timeout.
+23. **Guard every step that reads a field produced upstream.** A failed upstream step leaves the field missing and the dependent step fails with a misleading error. Skip the step or handle the empty case.
+
 ## Build and run an agent
 
 Decide first: what the agent must achieve, which systems it touches, what varies between runs (→ `inputSchema`), whether it changes anything or only reads, which project owns it, and who runs it (`operators`) versus who edits it (project `members`).
