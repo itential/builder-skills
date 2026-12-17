@@ -95,7 +95,7 @@ Each rule is stated here once; later sections refer back.
 
 **Workflows as tools**
 21. **A workflow used as an agent tool returns its job variables as the tool result.** Every job variable, including the inputs, `_id` and `initiator`, enters the agent's context. Keep only job variables that carry output the agent's use case needs. Pass intermediate data between tasks by task reference (`$var.<taskId>.<outVar>`), and never store a whole adapter response as a job variable. Check the job variables after every test run.
-22. **Poll a long-running operation inside the workflow.** A tool or task that can't wait out a long operation in one call (the call times out before the operation finishes) is polled in a loop: fetch the status, evaluate for a terminal state, delay, then fetch again. The agent receives one result once the operation is terminal and doesn't poll itself. See "Poll a long-running operation in a loop" in `/builder-agent`.
+22. **Poll a long-running operation inside the workflow.** A tool or task that can't wait out a long operation in one call (the call times out before the operation finishes) is polled in a loop: fetch the status, evaluate for a terminal state, delay, then fetch again. The agent receives one result once the operation is terminal and doesn't poll itself. In testing on Platform 6.6.1, a workflow tool held for 340 seconds and returned one result, with no tool-call timeout, and the session used the same tokens as a 24-second hold. See "Poll a long-running operation in a loop" in `/builder-agent`.
 23. **Guard steps that read a field produced upstream.** See "Guard steps that read upstream fields" in `/builder-agent`.
 
 ## Build and run an agent

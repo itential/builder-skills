@@ -5,6 +5,7 @@ release tag — what every tool's update installs.
 
 ## Unreleased
 
+- Filled in the polling-loop guidance from a live test. `builder-agent` now explains how to build the poll cap and what each pass really costs. It also says the validator's warning on the loop's `delay` task is expected and doesn't block delivery. `flowagent` records that a workflow tool held for 340 seconds without a timeout and returned one result
 - Added guidance for workflows used as agent tools: the job variables are the tool result the agent receives, so `flowagent` now says to keep only output the use case needs and to poll long-running operations inside the workflow. `builder-agent` gains the polling-loop pattern, guidance on guarding steps that read upstream fields, a checklist item for agent-facing workflows, and a note to keep build sources in sync with live fixes
 - Fixed the canvas layout guidance in `builder-agent`: fork branches were placed at `spine±264`, but a task box in Studio is about 262 units wide, so tasks in neighbouring columns touched. The convention is now `spine±360`, the example coordinates match, and the layout-verification snippet reports any two tasks closer than 322 horizontally and 90 vertically instead of only checking for the column offset
 
