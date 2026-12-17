@@ -95,8 +95,8 @@ Each rule is stated here once; later sections refer back.
 
 **Workflows as tools**
 21. **A workflow used as an agent tool returns its job variables as the tool result.** Every job variable, including the inputs, `_id` and `initiator`, enters the agent's context. Keep only job variables that carry output the agent's use case needs. Pass intermediate data between tasks by task reference (`$var.<taskId>.<outVar>`), and never store a whole adapter response as a job variable. Check the job variables after every test run.
-22. **A status workflow an agent calls holds until a terminal state.** Loop inside the workflow (evaluation, delay, re-check) instead of having the agent poll. Cap the number of polls and keep the total hold under the agent's tool-call timeout.
-23. **Guard every step that reads a field produced upstream.** A failed upstream step leaves the field missing and the dependent step fails with a misleading error. Skip the step or handle the empty case.
+22. **Poll a long-running operation inside the workflow.** A tool or task that can't wait out a long operation in one call (the call times out before the operation finishes) is polled in a loop: fetch the status, evaluate for a terminal state, delay, then fetch again. The agent receives one result once the operation is terminal and doesn't poll itself. See "Poll a long-running operation in a loop" in `/builder-agent`.
+23. **Guard steps that read a field produced upstream.** See "Guard steps that read upstream fields" in `/builder-agent`.
 
 ## Build and run an agent
 
