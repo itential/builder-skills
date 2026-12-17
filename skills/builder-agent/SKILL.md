@@ -1,6 +1,6 @@
 ---
 name: builder-agent
-description: Use this skill when someone has an approved solution design and is ready to build. Trigger it for phrases like "solution design is approved", "go ahead and build", "implement the design", "create the workflows", "build everything per the design", or "the design is locked — implement it". Also trigger it when a build is failing mid-way and needs debugging, or when /qa-agent hands back a failing test case for a fix. This skill implements the approved solution-design.md end-to-end — creating all workflows, templates, projects, and configs, and testing each component individually. If the user has a solution-design.md and wants to turn it into working automation, this is the right skill. Invoke after /solution-arch-agent produces an approved solution-design.md. Hands off to /qa-agent once the build is complete — /qa-agent owns acceptance testing and the as-built record. Logs in with its bundled auth helper: never read `.env` yourself.
+description: Use this skill when someone has an approved solution design and is ready to build. Trigger it for phrases like "solution design is approved", "go ahead and build", "implement the design", "create the workflows", "build everything per the design", or "the design is locked — implement it". Also trigger it to create or import a project. Also trigger it when a build is failing mid-way and needs debugging, or when /qa-agent hands back a failing test case for a fix. This skill implements the approved solution-design.md end-to-end — creating all workflows, templates, projects, and configs, and testing each component individually. If the user has a solution-design.md and wants to turn it into working automation, this is the right skill. Invoke after /solution-arch-agent produces an approved solution-design.md. Hands off to /qa-agent once the build is complete — /qa-agent owns acceptance testing and the as-built record. Logs in with its bundled auth helper: never read `.env` yourself.
 ---
 
 # Builder Agent
@@ -834,18 +834,37 @@ The parent can then check `taskStatus` from `job_details` to decide what to do.
 **Before writing the first line of a project/workflow import payload, open `assets/helpers/create/import-project.json` and start from that scaffold.** Do not build the `{project: {components: [...]}}` shape from scratch in memory, even if you're confident in it — the wrapper shape (project-level vs. component-level metadata, which fields need `_id` vs. which don't, the exact `created_by` shape difference between project and workflow) is easy to get subtly wrong in ways that produce contradictory-looking "additional properties" / "required property" errors that seem like they're about unrelated fields (e.g., `groups`).
 
 **If the platform's import mechanism you're using is a file-upload UI dialog (not a REST call you make directly), the payload shape may differ from the `POST /automation-studio/projects/import` API documented below.** Always call the documented API endpoint yourself via `curl`/HTTP client rather than asking a human to paste/upload a file through a UI — you have the credentials and the ability to make the call directly; routing through a human as a manual courier for a schema you haven't verified multiplies the round-trip cost of every guess. If a UI-only import path is genuinely the only option available, treat its error messages with the same Repeat-Failure Circuit Breaker discipline as any other validation error — don't iterate blindly.
-
 **Always use import instead of create + add components.** Import creates the project with all workflows, templates, and MOP templates inside it in a single atomic call. No intermediate state, no broken childJob refs, no project-locking issues.
 
 **⚠️ Data-loss warning: importing against an EXISTING project `_id` replaces that project's entire components array — it does not merge or add to it.** If you're reusing a helper asset (e.g., cloning `assets/helpers/assets/itential-platform-email.json`) to add a NEW capability to a project that already has other components in it, and you set the payload's `_id` to that existing project's ID, every component not listed in your payload will be silently deleted — including workflows built and verified in a prior session. The platform works this way by design, answers HTTP 200 with `failedComponents: []`, and does not report what was added, kept or removed. **Before every import against an existing project `_id`, follow the procedure below — do not assume the call is additive just because you're only trying to add one new thing.**
 
 **Before importing over an existing project, compare and confirm.**
-1. Check whether the project `_id` already exists: `GET /automation-studio/projects/{id}`. If it returns 404, this is a new project and you can import.
+1. Check whether the project `_id` already exists: `GET /automation-studio/projects/{id}`. If it returns 404, this is a new project and you can import. If it returns 401 ("Insufficient permissions to view project"), the project exists but this account cannot view it, so you cannot export or compare it: show the no-access banner below and stop.
 2. If it exists, export it: `GET /automation-studio/projects/{id}/export`, and build your payload from the export's `data` object — it is already in import format (clean names, user objects, no `encodingVersion`), so send it as `{"project": <data>}` with your changes applied. Don't use the project GET as the source (it returns only a pointer per component) or a stored `project-import.json` (it may be out of date). Also record the project's current members (owners and groups) from the project GET: an import sets the service account as owner (Rule 11a) and may drop the existing members, and the membership `PATCH` is a full replacement, so you need the list to restore them.
 3. Compare your payload with the live project's components (name and type; strip the `@<projectId>: ` prefix). Make three lists: **kept** (in both), **added** (only in your payload) and **removed** (only in the live project).
 4. Tell the user what will happen, in plain words: "This import replaces project X. It will keep A, B; add C; and **delete D, E**." Don't import until the user says yes.
 5. If the user only wanted to add or change something and the removed list is not empty, do **not** import. Rebuild the payload from the export so nothing is removed, or use `conflictMode: "insert-new"` to create a separate copy and leave the original untouched. If you use `insert-new`, check the copy's childJob `workflow` refs afterward — they were pre-wired with the original project's `@{projectId}:` prefix, and the platform may not rewrite them — and fix any that still point at the original project.
-6. Make the membership `PATCH` your very next call after the import (Rule 11a), restoring the members you recorded in step 2. Then read the project again, check that its components match the lists you showed the user, and report any difference.
+6. Make the membership `PATCH` your very next call after a successful import (Rule 11a; not after a 400, which saved nothing), restoring the members you recorded in step 2. Then read the project again, check that its components match the lists you showed the user, and report any difference.
+
+**The no-access banner.** Show it as the very first thing in your message and stop: change nothing and do not import until the engineer replies. It uses the same box as the warning banner for missing references (below), in a plain code fence with no language:
+```
+================================================================
+| ⚠️  THE PROJECT ALREADY EXISTS AND YOU CANNOT VIEW IT        |
+================================================================
+| Importing would replace it, and it cannot be compared first. |
+|                    Nothing was imported.                     |
+|                                                              |
+| To view it, ask a project owner to add <username>            |
+| as a member, or log in with an account that has access.      |
+|                                                              |
+| Type                                                         |
+|   leave it   change nothing                                  |
+|                                                              |
+| To import anyway, type the project name                      |
+| in quotes, like "<project name>"                             |
+================================================================
+```
+`<username>` is the logged-in account (`GET /whoami`). The banner tells the engineer how to get access: a project owner adds that account as a member of the project, or they log in with an account that already has access; if they ask how, say that an owner can do it in Automation Studio under the project's members. `leave it` changes nothing. `import anyway` counts only when the reply is exactly the project's name in double quotes (the same gate as step 4 of the invalid-assets flow); then import as planned, and tell them the project was replaced without a comparison and that its previous members are unknown. If the platform then answers 401 "Insufficient permissions to overwrite existing project", nothing changed: tell them this account is not allowed to replace the project and that they need access or another account.
 
 **`conflictMode`** (import option): `"overwrite"` is the default and replaces the existing project; `"insert-new"` leaves the existing project alone and creates a separate new project from the file. Do not combine `insert-new` with `assignNewReferences: true` (one test returned HTTP 500; cause unknown). A project can depend on something outside it (for example an LCM resource model, listed in the export's `referencedComponentHashes`); if the target platform lacks it, import fails reference validation unless `skipReferenceValidation: true` is sent.
 
@@ -886,9 +905,12 @@ POST /automation-studio/projects/import
     "createdBy": {"_id": "000000000000000000000000", "provenance": "CloudAAA", "username": "admin@itential"},
     "lastUpdated": "2026-03-13T00:00:00.000Z",
     "lastUpdatedBy": {"_id": "000000000000000000000000", "provenance": "CloudAAA", "username": "admin@itential"}
-  }
+  },
+  "requireAllAssetsValid": true
 }
 ```
+
+`requireAllAssetsValid` sits beside `project`, not inside it. See "Import with `requireAllAssetsValid`" below before sending it.
 
 **Import format rules (different from create; a project export already follows them):**
 
@@ -907,7 +929,17 @@ POST /automation-studio/projects/import
 
 > **NEVER feed a `GET /automation-studio/workflows/detailed/{name}` read-back document into `projects/import` unmodified — it crashes the import and, against an EXISTING project `_id`, wipes its components.** The platform mutates workflow documents after import/save: `created_by`/`last_updated_by` become plain account-ID strings (import requires the object shape above), `outputSchema` is expanded with platform-generated fields, and `encodingVersion`/`_id`/`errors`/`warnings`/`namespace` appear. Importing such a document fails every component with `"WorkflowBuilder stopped during execution"` — and because a re-import is a destructive full-replace, the project is left with `components: []` (confirmed data loss, recovered only by re-importing the ORIGINAL known-good documents). This warning is about that one endpoint (a single workflow read-back), not about everything read from the platform. The **project export** (`GET /automation-studio/projects/{id}/export`) re-imports cleanly: its `data` object is already in import format (component names without the `@projectId:` prefix, user objects, no `encodingVersion`), and real projects with transformations and scenarios survive an export and import round trip (confirmed in testing). To re-import a workflow read back from `workflows/detailed`: reuse the original import documents, or normalize the read-back first (restore object-shaped `created_by`/`last_updated_by`, strip `encodingVersion`, `_id`, `errors`, `warnings`, `namespace`, and strip the `@projectId: ` name prefix). Either way, follow the compare-and-confirm procedure above before importing over an existing project.
 
-Response:
+#### Import with `requireAllAssetsValid`
+
+**Apply this section to every project import in the session, including a repeat the engineer asks for in passing ("import it again", "import it"), and reread it before each one.** If the skill is not loaded in the session, load it first.
+
+`requireAllAssetsValid` (boolean, sits beside `project` in the body) makes the platform validate **every** asset in the payload (workflows, templates, transformations, JSON forms, MOP command and analytic templates) **before** it saves or deletes anything. If any asset is invalid, the platform answers HTTP 400 and writes nothing, and an existing project is not deleted or overwritten. Without it, assets that fail are skipped, the rest are saved, and the answer is still HTTP 200 "Successfully imported project" with the skipped ones only in `metadata.failedComponents`. **Send `"requireAllAssetsValid": true` on every project import.**
+
+**Only send it when the platform supports it.** Check the local `openapi.json` first: `jq '.paths["/automation-studio/projects/import"].post.requestBody.content["application/json"].schema' openapi.json`, and look for `requireAllAssetsValid`. If it is not listed, don't send it (what an older platform does with an unknown field has not been verified) and use "Without the flag" below.
+
+**Optional dry run.** If `openapi.json` also lists `dryRun` on the import endpoint, you may send the project once with `"dryRun": true` before the real import. It writes nothing and returns `metadata.invalidAssets` and `metadata.invalidReferences` together, whereas a real import reports missing references and invalid assets as two separate 400s, one after the other. Never send `dryRun` when it is not listed: an older platform may ignore it and do a real import.
+
+**After HTTP 200:**
 ```json
 {
   "message": "Successfully imported project",
@@ -915,7 +947,113 @@ Response:
   "metadata": {"failedComponents": []}
 }
 ```
-**Check `metadata.failedComponents`** — empty array means success.
+Still check `metadata.failedComponents`: the validation runs first, but a component can still fail while it is saved. An empty array means success. If it lists components, the project exists without them, and that is easy to miss, so **show a dropped-assets banner**: the very first thing in your message after the import, before any other text, and never folded into a longer summary. Use this exact shape, with one line per dropped asset. **Write it as a code fence marked `diff`, with `- ` at the start of the two `====` bars and of the `WARNING` line and a single space at the start of every other line**: terminals and chat tools color the `-` lines of a `diff` block red, which is how the bars and the warning show up red. Do not print the banner with a shell `printf` or color codes: shell output is collapsed in most tools' interface and the engineer would not see it.
+```diff
+- ==================================================================
+- WARNING: <N> ASSET(S) WERE NOT IMPORTED
+- ==================================================================
+  Project: <project name>
+  * <asset name> (<type>): <why it was dropped>
+  * ...
+  What this means: the project exists but is INCOMPLETE. Anything that
+  uses these assets (for example a workflow that calls a dropped template
+  or transformation) will not work until they are added.
+  This build is NOT delivered.
+- ==================================================================
+```
+Repeat the banner in your last message of the turn and write the dropped assets into `use-case-memory.md`. Never call the build delivered while any asset is dropped. Then make the membership `PATCH` (Rule 11a).
+
+**After HTTP 400 with `metadata.invalidAssets`:** nothing was saved.
+```json
+{
+  "message": "Project was not imported: 2 of 6 assets failed validation",
+  "data": null,
+  "metadata": {"invalidAssets": [
+    {"iid": 5, "type": "template", "name": "my template", "errors": [{"path": "type", "message": "Field 'type' must be one of 'textfsm', 'jinja2'"}]}
+  ]}
+}
+```
+1. **Do not make the membership `PATCH`.** No project was created, and an existing project is untouched. (Rule 11a applies only after a successful import.)
+2. **Show the blocking banner as the very first thing in your message, every time an import is rejected for invalid assets.** Do this also when the engineer only said "import" or "import it again", and never answer a 400 with plain prose instead of the banner. The banner is short on purpose: its title says what is wrong, one line says what needs to change, and it shows what the engineer can type. It does not list the assets or their problems; that comes only when they reply `details` (see "The `details` reply" below). Print it in a plain code fence with no language, in exactly this shape: a box of `=` rules and `|` borders with one ❌ in the title line, all in plain text with no color codes:
+```
+=======================================================
+| ❌  <TITLE> - NOTHING WAS IMPORTED                  |
+=======================================================
+| <what needs to change: counts by kind and by cause> |
+| Type                                                |
+|   fix        Builder Skills fixes them for you      |
+|   details    see what is wrong yourself             |
+|   leave it   change nothing                         |
+|                                                     |
+| To import anyway, type the project name             |
+| in quotes, like "<project name>"                    |
+=======================================================
+```
+   **The title says what is wrong.** It is `<N> <KIND(S)> <WHAT IS WRONG> - NOTHING WAS IMPORTED`, in capitals, worked out from `metadata.invalidAssets` (each asset's `type` and its `errors[]` `path` and `message`); never use a fixed phrase. If every invalid asset is the same kind and has the same cause, name both (`1 TEMPLATE HAS A VALUE THE PLATFORM REJECTS`, `3 TEMPLATES ARE MISSING A REQUIRED FIELD`, `1 WORKFLOW HAS AN INVALID TASK ID`); if they are the same kind with different causes, say `<N> <KIND(S)> HAVE BAD FIELDS`; if the kinds are mixed, say `<N> ASSETS FAILED VALIDATION`. Use the singular (`HAS`, `ASSET`) when `<N>` is 1. `<N>` is the number of invalid assets in this import (the length of `metadata.invalidAssets`), never a fixed number. **The line under the title says what needs to change,** centered: `<counts by kind> need changes: <counts by cause>` (for example `2 templates need changes: 1 wrong value, 1 missing field`, or `1 workflow needs 1 change: a bad task ID`). Name each cause in plain words: `wrong value` (a value the platform does not accept), `missing field` (a required field that is absent), `bad task ID` (an ID that is not valid), or a short plain phrase for anything else. **Size the box to its longest line:** each body line is `|`, a space, the text padded with spaces to the width of the longest line (the title line or a longer one), a space and `|`, and each `=` rule is as long as a body line. The ❌ takes two columns on screen, so count it as two, and follow it with two spaces. If the project name makes its line longer than 60 characters, put the name on a line of its own. Do not print the banner with a shell `printf` or color codes (shell output is collapsed in most tools' interface). Missing references are not mentioned here: they get their own warning banner (see "Missing references" below).
+
+   **The `details` reply.** When the engineer replies `details`, change nothing and show one block for every invalid asset (not just the first), in a plain code fence with no language, in easy everyday English and no longer than two lines per asset:
+```
+DETAILS
+
+<asset name> (<type>)
+  Wrong: <what is wrong, in one short plain sentence>
+  I would: <the exact change, before and after>
+
+Type: fix | leave it
+To import anyway, type the project name in quotes, like "<project name>"
+```
+   `Wrong:` names the field or part of the asset and what it holds now, in plain words and without jargon: take it from the platform's message (`metadata.invalidAssets[].errors[]`, `path` and `message`) but say it simply, and say what it breaks if that is not obvious. `I would:` states the exact change (for example `change "type" from "regex" to "jinja2"`) and works it out from the error, the asset's own validator (see "Validate every asset with its own validator") and the shape rules in this skill. If the error does not tell you the correct value, do not guess one: write `I would: need <what> from you` instead. Several errors on one asset get one `Wrong:`/`I would:` pair each. Then wait for their next reply.
+3. **Do not fix anything on your own.** The banner offers the choices and the engineer's reply decides. Never edit, regenerate or replace an asset unless they choose to. After the banner, wait for the answer to one of four choices:
+   - **Fix:** you make exactly the changes you worked out for the `I would:` lines (work them out now if they did not ask for `details`, and do not make a change you could not state), nothing more (if the work shows that a different change is needed, stop and tell them first), tell them what you changed in each asset, check each fixed asset with its own validator, and import again with `"requireAllAssetsValid": true`. A fix does not need the typed name. If the new import is rejected again, show the blocking banner again for what is still invalid.
+   - **Details:** you change nothing and show the `details` reply above.
+   - **Leave it:** you change nothing. Save the project as `{use-case}/project-review.json` (the `project` object alone) and tell them where it is, so they can edit the assets themselves.
+   - **Import anyway:** see step 4.
+4. **Hard gate: never import a project that has invalid assets unless the engineer has replied with the project's name in double quotes (the exact format is below).** This copies the product's import dialog, which keeps "Import Anyway" disabled until the exact name is typed. Say that the invalid assets may not be imported, and ask them to type the project's name. You may proceed if and only if **all** of these are true:
+   - The engineer's reply, sent after you showed the banner, is **exactly** the project's `name` wrapped in straight double quotes, and nothing else: the whole message is `"<name>"`, with the name as it is in the payload, case-sensitive, same spaces and punctuation (for example `"TEST skill clean"`, not `"test skill clean"`). None of these count: the name without the quotes, other words around it (`import "TEST skill clean"`, `yes, "TEST skill clean"`), or curly quotes. Only leading and trailing spaces outside the quotes are ignored.
+   - You did not supply it. Writing the name in your own question does not count as their reply.
+   - Nothing else stands in for it: "yes", "import anyway", "go ahead", "do it", approval of the design, an earlier message, or a name that differs even in case.
+
+   If the reply doesn't match, import nothing: say it did not match, show the exact name once, and ask again. Don't offer a shortcut or an easier way.
+
+   **Do not work around the gate:** no `requireAllAssetsValid: false`, no `skipInvalidAssets`, no dropping the flag, no removing the invalid assets from the payload and importing the rest, and no adding the valid assets with `components/add`. Importing the project in the platform's own web dialog is something only the engineer can do; you never do it for them, and it is not how this consent is given.
+
+   Once the gate is met, send the same payload with `"requireAllAssetsValid": false` (and `"skipReferenceValidation": true` too if the rejection also had missing references). The platform then skips the validation and imports each asset it can. An asset that fails the platform's real import is skipped and listed in `metadata.failedComponents`; an asset the validation flagged but the import itself accepts may still be imported. The consent covers that one import only; any later import starts again from `true`, and a later 400 needs the name typed again.
+5. **Existing project `_id`:** the full-replace behavior is unchanged, and the flag only checks the assets you send, not what is missing from the payload. Run the compare-and-confirm procedure above first. Before importing anyway, also tell the engineer that the existing project is deleted before the new assets are imported, so any asset that is skipped will be missing from the project afterwards.
+6. After an import anyway, show the dropped-assets banner from "After HTTP 200" for the assets that were left out, then do the membership step because the project now exists. Make the membership `PATCH` (the service account is the owner; a `PATCH` replaces the whole list, so include everyone).
+
+**Missing references** (a different 400: `"Property 'referencedComponentHashes' contains invalid elements."`, with `metadata.errors` listing each reference's id, name, type and "Asset not found in current environment"): the project points at something outside it that this platform lacks, such as a trigger, an automation or an LCM resource model. Nothing was saved. This mostly happens when importing a project file exported from another platform; a project built from the scaffold normally has none. **Like invalid assets, missing references are the engineer's decision.** Show the **warning banner** as the very first thing in your message and stop: do not resend until they reply. It uses the same box as the blocking banner, with a ⚠️ in the title line instead of the ❌, a title that says what is missing, a short statement that nothing was imported, one `- <name> (<type>)` line for each missing reference, and the choices `fix`, `leave it` and the typed project name to import without them. Print it in a plain code fence with no language, in exactly this shape:
+```
+==================================================================
+| ⚠️  <TITLE>                                                    |
+==================================================================
+|     Nothing was imported. Anything that uses <it or them>      |
+|         will not work until <it exists or they exist>.         |
+|                                                                |
+| - <reference name> (<type>)                                    |
+|                                                                |
+| Type                                                           |
+|   fix        Builder Skills imports <it or them>, then imports |
+|              the project again                                 |
+|   leave it   change nothing                                    |
+|                                                                |
+| To import anyway, type the project name                        |
+| in quotes, like "<project name>"                               |
+==================================================================
+```
+   **The title says what is missing:** `<M> <KIND(S)> THE PROJECT USES <IS or ARE> MISSING FROM THIS PLATFORM`, in capitals, with the kind taken from each error's `type` (for example `1 TEMPLATE THE PROJECT USES IS MISSING FROM THIS PLATFORM`, `2 TRIGGERS THE PROJECT USES ARE MISSING FROM THIS PLATFORM`); when the kinds are mixed, say `<M> ITEMS THE PROJECT USES ARE MISSING FROM THIS PLATFORM`. `<M>` is the number of missing references, never a fixed number. Use `it` and `exists` for 1, and `them` and `exist` otherwise. Under the statement, add one `- <name> (<type>)` line for each missing reference (leave a blank line before and after the list). Do not name the source in the banner. Size the box to its longest line as for the blocking banner, counting the ⚠️ as two columns followed by two spaces.
+   **Importing without them needs the same typed name as importing invalid assets anyway** (step 4 above): only a reply that is exactly the project's name in double quotes lets you resend the same payload with `"skipReferenceValidation": true` (keep `requireAllAssetsValid` as it was); `fix` and `leave it` need no typed name. `leave it` changes nothing: save the project as `{use-case}/project-review.json` (the `project` object alone) and tell them where it is. If the project already exists, run compare-and-confirm first, as for any import over an existing project. If the project also has invalid assets, show the blocking banner first and the warning banner right after it: one typed name covers both, and the one resend carries `"requireAllAssetsValid": false` and `"skipReferenceValidation": true`. A real import checks references first and assets second, so you can get two 400s one after the other; when `openapi.json` lists `dryRun`, one dry run returns both together. After the import, show the warning banner again with the same title and list, the statement changed to `The project was imported without <it or them>. Anything that uses <it or them> will not work until <it exists or they exist>.` and the options `fix` (`Builder Skills imports <it or them>, then imports the project again`) and `no reply` (`the project stays as it is`); do not call the build delivered while any reference is missing.
+
+   **For each missing reference, find where it would come from.** Look, in this order, for: an asset file for it in the workspace or in `assets/helpers/assets/` (for example an LCM resource model at `assets/helpers/assets/lcm/<model>.json`); the project or export file it came from; another platform the engineer names. The banner does not show the source: name the file or place when the engineer replies `fix`, before you import it. If you find nothing, say so and ask where it is; do not invent a source.
+
+   **The `fix` reply for missing references.** When the engineer replies `fix` (this needs no typed name), do this:
+   1. Import each missing item from the source you found for it (say which file or place before you import each one), using that asset type's own create or import endpoint from `openapi.json` (never invent an endpoint, and never create an empty or placeholder asset so the reference resolves). For an item with no source found, ask where it is and wait; import the ones you do have in the meantime.
+   2. Import the project again with the same payload, without `skipReferenceValidation`, and `requireAllAssetsValid` as it was. The project already exists, so the full-replace rule applies: the payload is the one you just imported, so nothing is dropped, but if the project may have been edited on the platform since, run compare-and-confirm first.
+   3. Make the membership `PATCH` again as after any successful import (`GET` the project first and send the full member list).
+   4. If a reference is still missing, show the warning banner again for the rest. When none is missing, say so and the build may be called delivered.
+
+**Warnings are not part of this gate.** The platform's check reports only errors. Warnings from the standalone validators are build defects to fix before importing (Rule 28), not something to import anyway.
+
+**Without the flag (platform doesn't list it):** a success is HTTP 200 with `metadata.failedComponents` empty. A non-empty array is a partial import, with the project present but those components missing. Show the dropped-assets banner from "After HTTP 200", then tell the engineer, fix them and re-import, running compare-and-confirm first if the project already existed.
 
 ### Why import instead of create + move
 
@@ -988,7 +1126,7 @@ If a name cannot be resolved, ask the engineer for the reference ID — do not g
 
 ### Resolve membership references from spec
 
-> **Your very next tool call after a successful `projects/import` must be the membership PATCH below — before verifying the import, before building the next component, before anything else.** Import sets the OAuth service account as sole project owner, not the UI user from the spec. If your next action isn't this PATCH, you've skipped it — reading this warning is not the same as having acted on it. This runs in **Phase 3 (Import)**, not Phase 6 (Deliver).
+> **Your very next tool call after a successful `projects/import` must be the membership PATCH below — before verifying the import, before building the next component, before anything else.** Import sets the OAuth service account as sole project owner, not the UI user from the spec. If your next action isn't this PATCH, you've skipped it — reading this warning is not the same as having acted on it. This runs in **Phase 3 (Import)**, not Phase 6 (Deliver). A successful import means the project now exists (HTTP 200, even with entries in `failedComponents`). An HTTP 400 from `requireAllAssetsValid` saved nothing, so there is no project to PATCH: handle the invalid assets first (see "Import with `requireAllAssetsValid`").
 
 There is no user/group lookup API on the Itential platform. The only way to resolve a username (e.g., `joksan.flores@itential.com`) or group name (e.g., `solutions-engineers`) to a platform reference ID is by scanning existing projects' members.
 
@@ -2210,7 +2348,7 @@ POST /automation-studio/templates
 
 **Required fields:** `name`, `group`, `command`, `description`, `template`, `data`, `type`
 
-**Give every template field a real value.** `data` must be a non-blank string of sample text to test the template with (for TextFSM, a few lines of the command's output) — never `{}`. A missing or non-string `data` fails that component on import while the project still reports success, so always check `metadata.failedComponents` after importing (`Field 'data' must be a string`, `Field 'data' is required`). A blank `command`, `description`, `data` or body imports but fails the template validator. Validate before importing — see "Validate every asset with its own validator".
+**Give every template field a real value.** `data` must be a non-blank string of sample text to test the template with (for TextFSM, a few lines of the command's output) — never `{}`. A missing or non-string `data` fails that component on import while the project still reports success when the import is sent without `requireAllAssetsValid`, so send it (a bad template is then a 400 in `metadata.invalidAssets`) and, either way, check `metadata.failedComponents` after importing (`Field 'data' must be a string`, `Field 'data' is required`). A blank `command`, `description`, `data` or body imports but fails the template validator. Validate before importing — see "Validate every asset with its own validator".
 
 **Types:** `jinja2` (config generation) or `textfsm` (output parsing)
 
@@ -2543,6 +2681,8 @@ POST /workflow_engine/workflows/validate
 
 Each returns `{"isValid": true|false, "errors": [], "warnings": []}`. For any other asset type (e.g., MOP command templates), look up its validator in `openapi.json`; don't guess.
 
+**The import runs its own validation too.** With `"requireAllAssetsValid": true` the platform checks every asset in the payload before it saves anything, including the MOP command and analytic templates these standalone validators don't cover (see "Import with `requireAllAssetsValid`"). It reports only errors, never warnings, so keep running the validators above to catch warnings before you import. The platform's check is not identical to the standalone validators (for example, its workflow check is the import's own schema check, not the full Workflow Engine validation), so a passing standalone validation doesn't guarantee a passing import.
+
 **Validator quirks:**
 - An exported template stores `createdBy` and `lastUpdatedBy` as user objects; the template validator rejects them ("must be a MongoDB ObjectId"). Replace each with the user's `_id` before validating.
 - The template validator rejects an empty or whitespace-only `command` or `description`, though import accepts them. Give both real values.
@@ -2788,7 +2928,7 @@ The `revert` transition moves execution back to a previous task, allowing the us
 5. **Members PATCH is full replacement** — include ALL members or omitted ones are removed.
 6. **Import sets the OAuth service account as project owner** — not the UI user. PATCH membership immediately after import (Phase 3, not Phase 6) or the spec engineer is locked out.
 7. **`accessControl` in PATCH body is silently ignored** — API returns 200 but the field is a no-op. Always use the `members` array format (`[{type, reference, role}]`).
-7a. **Component `reference` formats differ** — a workflow's is a uuid; a template, transformation or JSON form's is a 24-character hex id. A uuid on a template fails the import with `Argument passed in must be a string of 12 bytes or a string of 24 hex characters`, which names nothing. Check `metadata.failedComponents` after every import.
+7a. **Component `reference` formats differ** — a workflow's is a uuid; a template, transformation or JSON form's is a 24-character hex id. A uuid on a template fails the import with `Argument passed in must be a string of 12 bytes or a string of 24 hex characters`, which names nothing. With `requireAllAssetsValid` a bad asset is a 400 with `metadata.invalidAssets`; without it, or after "import anyway", check `metadata.failedComponents` after every import.
 
 ### Workflows
 8. **`canvasName` must come from `tasks.json`** — some differ from method name: `arrayPush`→`push`, `stringConcat`→`concat`. Wrong `canvasName` causes silent `$var` failures.
@@ -2829,7 +2969,7 @@ The `revert` transition moves execution back to a previous task, allowing the us
 35. **Template `group` cannot be empty or whitespace-only** — causes a silent rejection.
 36. **TextFSM templates may contain control characters** that break jq — use Python with a control-char strip when parsing them.
 37. **`renderJinja2` inline template with `\n` breaks `parse`** — static values store literal `\n` characters, causing `parse` to fail with "Expected property name or '}' in JSON at position 1". Fix: write single-line templates.
-37a. **Template `data` must be a non-blank string, never `{}`** — missing or `{}` fails that component on import while the project still reports success; check `metadata.failedComponents`. See `## Templates`.
+37a. **Template `data` must be a non-blank string, never `{}`** — missing or `{}` fails that component on import while the project still reports success unless the import uses `requireAllAssetsValid` (then it is a 400 listing the template in `metadata.invalidAssets`); otherwise check `metadata.failedComponents`. See `## Templates`.
 
 ### MOP
 38. **Missing variable = skip = PASS (not fail)** — if a variable isn't passed, the rule is skipped and the command auto-passes. Always verify variables are passed correctly.
