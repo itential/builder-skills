@@ -456,6 +456,7 @@ If both success and error need to reach `workflow_end`, route error to an interm
 - [ ] `canvasName` values come from tasks.json `canvasName` field
 - [ ] Every adapter task has `adapter_id` in incoming
 - [ ] No `newVariable` or `query` task exists only to hold or extract a value, and job variables are limited to workflow inputs, outputs and shared values (see "Keep variables to a minimum")
+- [ ] Agent-facing workflows (called as an agent tool) leave only job variables that carry output the agent needs, with no whole adapter responses. Verify after a test run: the job variables are the tool result.
 - [ ] Every adapter task has an error transition — `/workflow_engine/workflows/validate` does not check for this; missing error transitions pass validation and hang the job at runtime
 - [ ] `evaluation` tasks have both success AND failure transitions — `/workflow_engine/workflows/validate` does not check for this either
 - [ ] `evaluation` operators are from the closed enum (`contains, !contains, <, <=, >, >=, ==, !=`) — no others exist. `/workflow_engine/workflows/validate` does not enforce this enum on a workflow's embedded `evaluation` tasks; an invalid operator passes validation and fails silently at runtime (`finish_state: failure`, no error message)
@@ -1529,6 +1530,12 @@ Both workflow and template creation return `{created, edit}` — NOT `{message, 
 **Task ID validation:** `$var.taskId.x` only resolves when `taskId` matches `[0-9a-f]{1,4}`. Non-hex IDs silently fail.
 
 **Keep variables to a minimum.** Read a value from the task that produced it — `$var.<taskId>.<outVar>`, or a field of it with Enable Query (`$var.<taskId>.result#/stdout_json/<field>`). Don't add `newVariable` or `query` tasks just to hold or extract a value, and put data shaping in one `runCode` task rather than a chain of utility tasks. Create a job variable (`$var.job.x`) only for a workflow input or output, or a value several tasks share.
+
+**Poll a long-running operation in a loop.** When a call can't wait out the operation in one request (the call times out before the operation finishes), poll inside the workflow instead of making one long blocking call: fetch the status, an `evaluation` task checks for a terminal state, and a `delay` task waits before the next fetch. Wire `evaluation` failure to `delay`, and `delay` back to the fetch task with a `revert` transition. Check every in-progress status in the evaluation, and add a poll cap so the loop ends if the operation never finishes. The workflow then returns one result, which matters most when an agent calls it as a tool.
+
+**Guard steps that read upstream fields.** A step that reads a field produced by an earlier step fails with a misleading error when that step failed and left the field missing. Skip the step or handle the empty case.
+
+**Keep build sources in sync with live fixes.** Apply every change made to a deployed workflow to its build script or source documents. A re-import from a stale source overwrites the fix.
 
 **`incomingRefs` cache — what PUT does and doesn't fix:**
 
