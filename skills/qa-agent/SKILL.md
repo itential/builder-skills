@@ -195,6 +195,18 @@ When `/builder-agent` reports a fix, re-run **only the cases that previously fai
 
 Once every case passes, or the engineer explicitly accepts a residual known issue (documented as such, not silently dropped), update `use-case-memory.md` to `Stage: as-built` and write the as-built record. See format below.
 
+### Step 11: Export `as-built.md` to PDF (optional)
+
+Once `as-built.md` is written, optionally export it — Mermaid diagrams included — to a PDF alongside the Markdown. Useful for a customer who wants something to forward or print rather than a raw `.md` file. This is best-effort: `as-built.md` is always the source of truth, and if the tools below aren't available locally, skip the PDF and say so in one line rather than installing a new toolchain just for this.
+
+All of this runs locally — no platform API calls:
+
+1. **Render each ` ```mermaid ` block to PNG.** `mmdc -i diagram.mmd -o diagram.png -b white -s 3` (`@mermaid-js/mermaid-cli`). Check whether `mmdc` is already callable (`which mmdc`, or already a project devDependency) first — don't reach for `npx -y @mermaid-js/mermaid-cli` without asking the engineer, since that auto-installs and runs a package non-interactively (exactly what this repo's own `check-security-rules.py` flags). If `mmdc` isn't already available, ask the engineer to confirm before running it, instead of invoking it automatically.
+2. **Convert the staged Markdown to standalone HTML**, with each ` ```mermaid ` block already replaced by `![diagram](diagram.png)`: `pandoc -f gfm -t html5 --standalone --css style.css --embed-resources`.
+3. **Print the HTML to PDF** with whatever's already on the machine — a headless Chrome/Chromium `--print-to-pdf`, `wkhtmltopdf`, or a LaTeX engine all work; don't install a new one just for this step.
+
+**A long, detailed flowchart rendered `flowchart TD` (top-to-bottom) prints unreadably tall.** A 10+ step sequential pipeline stacked vertically can run 20+ inches tall once scaled to a printed page width, spanning several mostly-blank pages. Use `flowchart LR` (left-to-right) for any flowchart documenting a long sequential pipeline instead — confirmed this alone took a detailed-flowchart export from 13 pages down to 5. Separately, don't let the page CSS stretch every diagram to the full page width regardless of its own complexity (`img { max-width: 100%; }` blows up even a simple 5-node diagram to fill the page) — cap both dimensions instead, e.g. `img { max-width: 92%; max-height: 7in; width: auto; height: auto; }`, so a diagram's printed size tracks its actual complexity.
+
 ---
 
 ## `test-cases.json` Schema
@@ -300,6 +312,39 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 ## Delivered Components
 {Component inventory from solution-design.md Section D, with final real IDs}
 
+## Architecture & Operational Detail
+{Include only the subsections below that apply to this delivery — a single-workflow use case with no MOP checks doesn't need a Command Templates table, and a use case with no cross-system timing dependency doesn't need a sequence diagram. Don't pad a subsection with boilerplate just to keep it present.}
+
+### High-Level Flowchart
+{One Mermaid flowchart — the major stages/decision points of the whole solution, not every task. Keep it to what a reader needs to understand the shape of the thing in 30 seconds.}
+
+### Detailed Flowchart(s)
+{One Mermaid flowchart per entrypoint workflow, task-level. For a sequential pipeline of more than ~6-8 steps, use `flowchart LR` (left-to-right) — see the PDF-export gotcha in Step 11 for why.}
+
+### Sequence Diagram
+{A Mermaid `sequenceDiagram` showing cross-system/cross-workflow interaction over time — only where there's a genuine multi-system timing story to tell.}
+
+### Workflow Inputs & Outputs
+{One table per workflow: Field | Direction | Type | Description | Example. Derive this from the workflow's real `inputSchema`/`outputSchema` properties (including any `examples`) rather than writing it from memory — pull it from the same fetched workflow JSON already used for static checks.}
+
+### Task Breakdown — {Workflow Name}
+{One table per workflow: Task ID | Type | Name | Summary, ordered by canvas position (x then y). A task sourced from another project's workflow (e.g. a shared `childJob` target) is noted "(External — see that project's own as-built)" rather than duplicated.}
+
+### MOP Command Templates — Key Flags
+{One table per command template that has rules: Command | Rule | Eval | Flags | Severity. This is the literal, mechanical answer to "what flags are actually being checked" — pull it straight from the command template's own `commands[].rules[]`, don't paraphrase it.}
+
+### Pre- and Post-Checks
+{What's validated before the change runs, and what's validated after — and what a pass actually means for each.}
+
+### Notification and Error Handling
+{What alerts fire, on what condition, to whom — and what happens on each failure path.}
+
+### Stakeholders *(optional)*
+{Name | Role | Contact, both customer-side and Itential-side. Neutral directory info, not feedback.}
+
+### Called By / Parent Workflows *(optional, per workflow)*
+{What else invokes this workflow, if anything — the inverse of the Task Breakdown's Child Jobs. Entrypoint workflows have no parent; say so.}
+
 ## Deviations from Design
 {Anything that changed between the approved solution-design.md and what was actually built/tested — with the reason. If nothing deviated, say so explicitly.}
 
@@ -312,6 +357,13 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 ## Learnings
 {Anything worth carrying into the next similar use case — a platform gotcha, a design decision that worked well or didn't}
 ```
+
+**Known Residual Issues and Learnings are customer-facing** (Stage Expectations above: the customer receives the as-built record, Learnings included) — write them that way:
+- Never name or grade a specific stakeholder's own feedback — describe the defect and the fix, not who reported it or how the report reflects on them.
+- Never frame a customer-reported issue as proof the delivery needed a customer to catch it — state the root cause and the resolution, not the discovery narrative.
+- Never include credentials, access URLs, or internal ticket/tracker IDs with no value to the customer — "tracked internally" is enough; the specific ticket ID belongs in the engineer's own notes, not the customer's record.
+
+If a learning or residual issue only makes sense with one of these details attached, keep the technical substance and cut the attribution/internal-process framing around it.
 
 Design deviations get appended to `solution-design.md` as a dated `## As-Built` section — don't rewrite the locked plan. Scope changes get appended to `customer-spec.md` as a dated `## Amendments` section — same principle.
 
