@@ -1,0 +1,75 @@
+/* Itential-branded print stylesheet for Step 11's as-built.md -> PDF export.
+   Colors and fonts sourced from Itential's own brand kit (https://www.itential.com/brandkit/) --
+   treat that page as the source of truth if these ever drift; don't hand-guess a palette. */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Open+Sans:wght@400;600&display=swap');
+
+:root {
+  --itential-navy: #00001E;
+  --itential-blue: #0099FF;
+}
+
+body {
+  font-family: "Open Sans", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 11pt;
+  line-height: 1.45;
+  color: var(--itential-navy);
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 10px;
+}
+
+.doc-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+  page-break-after: avoid;
+}
+
+.doc-header img {
+  max-width: 220px;
+  height: auto;
+  margin: 0;
+  display: block;
+}
+
+h1 {
+  font-family: "DM Sans", "Open Sans", sans-serif;
+  font-size: 20pt;
+  color: var(--itential-navy);
+  border-bottom: 3px solid var(--itential-blue);
+  padding-bottom: 6px;
+  margin-top: 0;
+}
+
+h2 {
+  font-family: "DM Sans", "Open Sans", sans-serif;
+  font-size: 15pt;
+  color: var(--itential-navy);
+  border-bottom: 1px solid #ccc;
+  padding-bottom: 4px;
+  margin-top: 28px;
+  page-break-after: avoid;
+}
+
+h3 { font-size: 12.5pt; color: var(--itential-navy); margin-top: 20px; page-break-after: avoid; }
+h4 { font-size: 11.5pt; margin-top: 14px; page-break-after: avoid; }
+
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px 0; font-size: 9.5pt; }
+th, td { border: 1px solid #ccc; padding: 4px 7px; text-align: left; vertical-align: top; }
+th { background-color: var(--itential-navy); color: white; }
+tr:nth-child(even) { background-color: #f4f6fa; }
+
+a { color: var(--itential-blue); }
+
+code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; font-size: 9.3pt; }
+pre { background: #f5f5f5; padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 8.8pt; page-break-inside: avoid; }
+
+/* Diagrams: cap both dimensions instead of stretching to full page width -- see Step 11's
+   gotcha in qa-agent/SKILL.md for why a naive `max-width: 100%` blows up a simple diagram
+   and makes a tall `flowchart TD` span several pages. */
+img { max-width: 92%; max-height: 7in; width: auto; height: auto; display: block; margin: 14px auto; page-break-inside: avoid; }
+
+hr { border: none; border-top: 1px solid #ddd; margin: 24px 0; }
+blockquote { border-left: 3px solid var(--itential-blue); margin: 10px 0; padding: 2px 14px; color: #444; font-style: italic; }
+ul, ol { margin-top: 4px; }

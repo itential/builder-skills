@@ -202,10 +202,12 @@ Once `as-built.md` is written, optionally export it — Mermaid diagrams include
 All of this runs locally — no platform API calls:
 
 1. **Render each ` ```mermaid ` block to PNG.** `mmdc -i diagram.mmd -o diagram.png -b white -s 3` (`@mermaid-js/mermaid-cli`). Check whether `mmdc` is already callable (`which mmdc`, or already a project devDependency) first — don't reach for `npx -y @mermaid-js/mermaid-cli` without asking the engineer, since that auto-installs and runs a package non-interactively (exactly what this repo's own `check-security-rules.py` flags). If `mmdc` isn't already available, ask the engineer to confirm before running it, instead of invoking it automatically.
-2. **Convert the staged Markdown to standalone HTML**, with each ` ```mermaid ` block already replaced by `![diagram](diagram.png)`: `pandoc -f gfm -t html5 --standalone --css style.css --embed-resources`.
+2. **Convert the staged Markdown to standalone HTML**, with each ` ```mermaid ` block already replaced by `![diagram](diagram.png)`, using the bundled Itential-branded stylesheet: `pandoc -f gfm -t html5 --standalone --css assets/helpers/assets/branding/pdf-style.css --embed-resources`.
 3. **Print the HTML to PDF** with whatever's already on the machine — a headless Chrome/Chromium `--print-to-pdf`, `wkhtmltopdf`, or a LaTeX engine all work; don't install a new one just for this step.
 
-**A long, detailed flowchart rendered `flowchart TD` (top-to-bottom) prints unreadably tall.** A 10+ step sequential pipeline stacked vertically can run 20+ inches tall once scaled to a printed page width, spanning several mostly-blank pages. Use `flowchart LR` (left-to-right) for any flowchart documenting a long sequential pipeline instead — confirmed this alone took a detailed-flowchart export from 13 pages down to 5. Separately, don't let the page CSS stretch every diagram to the full page width regardless of its own complexity (`img { max-width: 100%; }` blows up even a simple 5-node diagram to fill the page) — cap both dimensions instead, e.g. `img { max-width: 92%; max-height: 7in; width: auto; height: auto; }`, so a diagram's printed size tracks its actual complexity.
+**Branding:** `assets/helpers/assets/branding/` bundles the real logo (`itential-logo.png`, the light-background primary lockup) and a stylesheet (`pdf-style.css`) built from Itential's own brand kit (https://www.itential.com/brandkit/ — treat that page as the source of truth if colors/logo ever change, don't hand-guess a palette). Wrap the staged HTML's title in a `<div class="doc-header">` with the logo (`<img src="itential-logo.png">`) beside the `<h1>` before running pandoc, and copy `itential-logo.png` next to the generated HTML/PDF so the relative reference resolves. The same logo also belongs at the top of `as-built.md` itself (`![Itential](itential-logo.png)`, copied alongside it) — this is the one piece of Step 11's output that isn't optional-PDF-only, since the Markdown ships to the customer regardless of whether a PDF gets generated.
+
+**A long, detailed flowchart rendered `flowchart TD` (top-to-bottom) prints unreadably tall.** A 10+ step sequential pipeline stacked vertically can run 20+ inches tall once scaled to a printed page width, spanning several mostly-blank pages. Use `flowchart LR` (left-to-right) for any flowchart documenting a long sequential pipeline instead — confirmed this alone took a detailed-flowchart export from 13 pages down to 5. The bundled `pdf-style.css` already caps diagram images to both dimensions (`max-width: 92%; max-height: 7in`) rather than stretching every diagram to the full page width regardless of its own complexity — don't revert to a plain `img { max-width: 100%; }` if hand-rolling a stylesheet instead of using the bundled one.
 
 ---
 
@@ -304,6 +306,8 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 ## `as-built.md` Format
 
 ```markdown
+![Itential](itential-logo.png)
+
 # As-Built: {Use Case Name}
 
 **Delivered:** {date}
@@ -357,6 +361,8 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 ## Learnings
 {Anything worth carrying into the next similar use case — a platform gotcha, a design decision that worked well or didn't}
 ```
+
+Copy `assets/helpers/assets/branding/itential-logo.png` next to the generated `as-built.md` so the `![Itential](itential-logo.png)` reference at the top resolves — this applies whether or not Step 11's PDF export is also run.
 
 **Known Residual Issues and Learnings are customer-facing** (Stage Expectations above: the customer receives the as-built record, Learnings included) — write them that way:
 - Never name or grade a specific stakeholder's own feedback — describe the defect and the fix, not who reported it or how the report reflects on them.
