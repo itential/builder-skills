@@ -19,18 +19,16 @@ body {
   padding: 20px 10px;
 }
 
-.doc-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 18px;
-  page-break-after: avoid;
-}
-
-.doc-header img {
-  max-width: 220px;
+/* The logo gets its own class so it isn't caught by the generic diagram-sizing `img`
+   rule below (which would otherwise stretch it to ~92% of page width) -- a class
+   selector outranks a bare element selector regardless of source order. */
+img.brand-logo {
+  width: 200px;
+  max-width: 200px;
   height: auto;
-  margin: 0;
+  margin: 0 0 18px 0;
   display: block;
+  page-break-after: avoid;
 }
 
 h1 {

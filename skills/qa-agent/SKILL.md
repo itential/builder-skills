@@ -205,7 +205,7 @@ All of this runs locally — no platform API calls:
 2. **Convert the staged Markdown to standalone HTML**, with each ` ```mermaid ` block already replaced by `![diagram](diagram.png)`, using the bundled Itential-branded stylesheet: `pandoc -f gfm -t html5 --standalone --css assets/helpers/assets/branding/pdf-style.css --embed-resources`.
 3. **Print the HTML to PDF** with whatever's already on the machine — a headless Chrome/Chromium `--print-to-pdf`, `wkhtmltopdf`, or a LaTeX engine all work; don't install a new one just for this step.
 
-**Branding:** `assets/helpers/assets/branding/` bundles the real logo (`itential-logo.png`, the light-background primary lockup) and a stylesheet (`pdf-style.css`) built from Itential's own brand kit (https://www.itential.com/brandkit/ — treat that page as the source of truth if colors/logo ever change, don't hand-guess a palette). Wrap the staged HTML's title in a `<div class="doc-header">` with the logo (`<img src="itential-logo.png">`) beside the `<h1>` before running pandoc, and copy `itential-logo.png` next to the generated HTML/PDF so the relative reference resolves. The same logo also belongs at the top of `as-built.md` itself (`![Itential](itential-logo.png)`, copied alongside it) — this is the one piece of Step 11's output that isn't optional-PDF-only, since the Markdown ships to the customer regardless of whether a PDF gets generated.
+**Branding:** `assets/helpers/assets/branding/` bundles the real logo (`itential-logo.png`, the light-background primary lockup) and a stylesheet (`pdf-style.css`) built from Itential's own brand kit (https://www.itential.com/brandkit/ — treat that page as the source of truth if colors/logo ever change, don't hand-guess a palette). The `as-built.md` template already includes the logo as a sized, classed `<img>` (`width="200" class="brand-logo"`) at the top — copy `itential-logo.png` next to the generated Markdown/HTML/PDF so that reference resolves, nothing further to wire up. **Don't swap it back to plain Markdown image syntax** (`![Itential](itential-logo.png)`) — Markdown images can't carry a `class`, so the logo would fall through to the generic diagram-sizing `img` rule in `pdf-style.css` and render far too large (confirmed: it stretches to ~90% of page width instead of a compact 200px header mark). This is the one piece of Step 11's output that isn't optional-PDF-only, since the Markdown ships to the customer regardless of whether a PDF gets generated.
 
 **A long, detailed flowchart rendered `flowchart TD` (top-to-bottom) prints unreadably tall.** A 10+ step sequential pipeline stacked vertically can run 20+ inches tall once scaled to a printed page width, spanning several mostly-blank pages. Use `flowchart LR` (left-to-right) for any flowchart documenting a long sequential pipeline instead — confirmed this alone took a detailed-flowchart export from 13 pages down to 5. The bundled `pdf-style.css` already caps diagram images to both dimensions (`max-width: 92%; max-height: 7in`) rather than stretching every diagram to the full page width regardless of its own complexity — don't revert to a plain `img { max-width: 100%; }` if hand-rolling a stylesheet instead of using the bundled one.
 
@@ -306,7 +306,7 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 ## `as-built.md` Format
 
 ```markdown
-![Itential](itential-logo.png)
+<img src="itential-logo.png" width="200" class="brand-logo" alt="Itential">
 
 # As-Built: {Use Case Name}
 
@@ -362,7 +362,7 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 {Anything worth carrying into the next similar use case — a platform gotcha, a design decision that worked well or didn't}
 ```
 
-Copy `assets/helpers/assets/branding/itential-logo.png` next to the generated `as-built.md` so the `![Itential](itential-logo.png)` reference at the top resolves — this applies whether or not Step 11's PDF export is also run.
+Copy `assets/helpers/assets/branding/itential-logo.png` next to the generated `as-built.md` so the `<img src="itential-logo.png" ...>` reference at the top resolves — this applies whether or not Step 11's PDF export is also run.
 
 **Known Residual Issues and Learnings are customer-facing** (Stage Expectations above: the customer receives the as-built record, Learnings included) — write them that way:
 - Never name or grade a specific stakeholder's own feedback — describe the defect and the fix, not who reported it or how the report reflects on them.
