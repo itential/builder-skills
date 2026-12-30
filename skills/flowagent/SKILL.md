@@ -244,7 +244,7 @@ An agent asks a person for a decision or input by calling a `view` tool. Pick th
 | Use case | Tool | The person sees | The agent gets back |
 |---|---|---|---|
 | Approve or reject one thing, or acknowledge | `view:WorkFlowEngine:ViewData` | A header, a message, a body of runtime data and up to two buttons | Which button was pressed |
-| A custom form: choose options, tick items, type values | `view:WorkCenter:InteractiveHTML` | Your HTML/CSS with form inputs, and up to two buttons | Each input's value, keyed by its `name`, under `export` |
+| A custom form: choose options, tick items, type values | `view:WorkCenter:InteractiveHTML` | Your HTML/CSS with form inputs, and up to two buttons | Each input's value, keyed by its `name`, under `export.form0` (or the form's `id`, if set) |
 | Act on each row of a list: a decision or value per item | `view:WorkCenter:QuickForm` | A table with an action column (dropdown, text or selection) | `rows`: the same rows, each with the person's input under `actionColumnKey` |
 
 ViewData returns no values, only the button: in a workflow it sets the task's finish state (`success` or `failure`) for the next transition. The `export` and `rows` outputs come from the task definitions, and `export` was confirmed in a live agent session.
@@ -256,7 +256,7 @@ Use ViewData for a plain yes/no. Use QuickForm when the person acts on each row 
 | Task | In a workflow (`tasks.json`) | As an agent tool (`referenceId`) | Where the result goes |
 |---|---|---|---|
 | ViewData | `app: "WorkFlowEngine"`, `name: "ViewData"`, `view: "/workflow_engine/task/ViewData"` | `view:WorkFlowEngine:ViewData` | Workflow: finish state `success`/`failure`. Agent: the tool call's `output`. |
-| InteractiveHTML | `app: "WorkCenter"`, `name: "InteractiveHTML"`, `view: "/work-center/task/InteractiveHTML"` | `view:WorkCenter:InteractiveHTML` | Workflow: outgoing variable `export`. Agent: `output.export`. |
+| InteractiveHTML | `app: "WorkCenter"`, `name: "InteractiveHTML"`, `view: "/work-center/task/InteractiveHTML"` | `view:WorkCenter:InteractiveHTML` | Workflow: outgoing variable `export`, nested under `form0` (or the form's `id`). Agent: `output.export`, same nesting. |
 | QuickForm | `app: "WorkCenter"`, `name: "QuickForm"`, `view: "/work-center/task/QuickForm"` | `view:WorkCenter:QuickForm` | Workflow: outgoing variable `rows`. Agent: `output.rows`. |
 
 Building a workflow manual task is covered in `/builder-agent` (Manual Tasks). The rest of this section is about agents.
@@ -278,7 +278,7 @@ Building a workflow manual task is covered in `/builder-agent` (Manual Tasks). T
 }
 ```
 
-**InteractiveHTML** — required `body` (an HTML5 document; CSS inline or in a `<style>` block) and `btn_success`; optional `header`, `variables` (each key fills a `<!name!>` placeholder in `body` as plain text) and `btn_failure`. Give every input a `name`; its value comes back under `export`. For example, three checkboxes named `approve_a49cf3f1`, `approve_c14a2b3d` and `approve_e36c4d5f` that were ticked returned `{"export": {"approve_a49cf3f1": true, "approve_c14a2b3d": true, "approve_e36c4d5f": true}}`.
+**InteractiveHTML** — required `body` (an HTML5 document; CSS inline or in a `<style>` block) and `btn_success`; optional `header`, `variables` (each key fills a `<!name!>` placeholder in `body` as plain text) and `btn_failure`. Give every input a `name`; its value comes back under `export.form0` — **nested under the form's own key, not flat on `export`**, the same as the workflow-manual-task version of this task. Confirmed via a real completed agent session: a `<form>` with a text input `reason` and a checkbox `confirm` returned `{"export": {"form0": {"reason": "...", "confirm": true}}}`, not `{"export": {"reason": "...", "confirm": true}}`. A `body` with more than one `<form>` gets `form0`/`form1`/... per form in document order, same as the workflow context; give a `<form>` an explicit `id` to use that key instead of `formN`. See `assets/helpers/interactive-html-tasks.md` for the full field/export reference.
 ```json
 {
   "header": "Circuit upgrade approval",
@@ -299,8 +299,8 @@ You review a circuit upgrade for {{ circuit }} (current rate {{ rate }} Mbps).
      <select name="increase"> offering 20, 50 and 100 (percent), and a
      <input type="text" name="reason">.
    - btn_success: "Approve", btn_failure: "Reject"
-2. Wait for the result. Read output.export.increase and output.export.reason.
-3. If the tool call did not succeed, or export.increase is missing or empty,
+2. Wait for the result. Read output.export.form0.increase and output.export.form0.reason.
+3. If the tool call did not succeed, or export.form0.increase is missing or empty,
    report "Not approved" and stop. Do not change anything.
 4. Otherwise report the chosen increase and reason. Never fill in or guess
    the person's answer yourself.
