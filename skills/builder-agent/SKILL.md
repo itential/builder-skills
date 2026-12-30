@@ -2591,6 +2591,8 @@ childJob -> query (extract taskStatus from job_details) -> evaluation (== "succe
 
 `ViewHTML` only displays HTML and returns nothing; use `InteractiveHTML` when you need values back. `InteractiveHTML` and `QuickForm` are `type: "manual"`, `app: "WorkCenter"`, with `view` `/work-center/task/InteractiveHTML` and `/work-center/task/QuickForm`. Take their other fields from `GET /workflow_builder/tasks/list` (or `multipleTaskDetails`) rather than copying the ViewData shape below, and validate before saving. Their inputs and examples are under "Human approval" in `/flowagent`.
 
+**`InteractiveHTML` requires Platform 6.5.2+** — check the target platform's version before proposing it in a design; it doesn't exist on anything earlier. For the full field reference (writing a reliable `body`, the no-JavaScript/native-validation-only constraint, how the export is nested, checkbox export semantics, how operators actually open it, and the engineer-confirmed-only pattern for embedding an image), see `assets/helpers/interactive-html-tasks.md`.
+
 **ViewHTML** — renders an HTML string in a modal for operator review. Requires specific fields or it becomes a draft workflow:
 ```json
 {
@@ -2614,16 +2616,16 @@ childJob -> query (extract taskStatus from job_details) -> evaluation (== "succe
 ```
 `view`, `taskVersion: 2`, and `hostApp` are all **required** — omitting any one causes "Manual Tasks require 'view' key" draft error.
 
-**Read a live ViewData example** from the Cisco IOS upgrade workflow — it shows makeData → ViewData → success/failure branches in production:
+**Read a live ViewData example** — `vendor-cisco-ios.json` doesn't actually contain one (confirmed: 0 matches); use `vendor-servicenow.json` instead, which has several real ones in production:
 ```bash
 jq '[.components[].document.tasks // {} | to_entries[] | select(.value.name == "ViewData")] | first | .value' \
-  assets/helpers/assets/vendor-cisco-ios.json
+  assets/helpers/assets/vendor-servicenow.json
 ```
 
 Three rules that cause draft validation errors if missed:
 1. `view` is a **top-level** field (sibling of `name`, `type`, `app`) — NOT inside `variables`. Missing it → `"Manual Tasks require 'view' key with path to task view"`.
 2. `incoming.variables` **MUST be present** (value can be `{}` if unused). Missing it → `"Input: 'variables' is not defined in task model"`.
-3. `displayName` must be `"Tools"` and `actor` must be `null` (no actor field) on manual tasks.
+3. `actor` isn't reliably `null` — every bundled vendor asset's `ViewData` example has `actor: null`, but every manual task (`ViewData` and `InteractiveHTML`) found on a live Platform 6.6-class instance across two delivered projects (13 tasks total) instead carries `"actor": "Pronghorn"`. This may just be a platform-version difference; either way, don't treat getting this field "right" as validation-critical — copy whatever a real example on your target platform shows rather than forcing `null`. `displayName` isn't a fixed `"Tools"` literal either: it tracked the owning app in every case seen (`"Tools"`/`"WorkFlowEngine"` for `WorkFlowEngine`-app tasks, `"Work Center"` for `WorkCenter`-app tasks).
 
 Note: production assets include `"error": ""` and `"decorators": []` in the variables block on ViewData tasks — these are added by Studio on export and are harmless. You do not need to add or remove them.
 
@@ -2933,7 +2935,7 @@ jq '[.components[].document.tasks // {} | to_entries[] | select(.value.name | te
 
 # ViewData / ViewHTML (manual tasks)
 jq '[.components[].document.tasks // {} | to_entries[] | select(.value.name == "ViewData")] | first | .value' \
-  assets/helpers/assets/vendor-cisco-ios.json
+  assets/helpers/assets/vendor-servicenow.json
 ```
 
 Key fields to verify after extracting (see body sections above for full rules per task type):

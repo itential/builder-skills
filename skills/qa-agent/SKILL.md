@@ -181,6 +181,16 @@ the agreed fields — not the raw output, whose shape changes by design. Record 
 field-by-field comparison as the case's evidence. Change-making workflows are parity-tested only on the
 lab devices or in the window the engineer confirmed. See `assets/helpers/gateway-migration/conversion-guide.md` → *Parity tests*.
 
+**A manual task with a custom UI (WorkCenter `InteractiveHTML`) needs its rendered page verified
+directly — a mocked or structural pass never actually renders the HTML, so it can't catch a
+layout that's broken for a real operator.** Get the real task's `workItemId` from `GET
+/operations-manager/tasks/{iterationId}`, drive a headless browser to `/work-center/#/<workItemId>`
+with the test session's own bearer token set on the request headers, and interact with the page
+the way an operator would (the task strips `<script>`, so there's no JS to drive around — only
+native HTML5 controls). Confirm the submitted `export` lands correctly by reading the task's
+output afterward, not just that the job moved past it. See `assets/helpers/interactive-html-tasks.md`
+for the task's field/export shape.
+
 ### Step 7: Write `test-report.md`
 
 One row per case — static and acceptance — with a pass/fail verdict and cited evidence (job ID, exact field values, or the specific static-check output). See format below.
@@ -437,3 +447,4 @@ Once `as-built.md` is signed off, update `use-case-memory.md` to `Stage: deliver
 - **`test-report.md` is written incrementally, not all at once.** Static results land before acceptance results are even generated (Step 5 runs before Step 6). Don't wait until everything is done to start writing it.
 - **Residual issues are a documented decision, not a loophole.** If the engineer accepts a known failing case rather than blocking delivery on it, that acceptance — who, why, and what the residual risk is — belongs in both `test-report.md` and `as-built.md`. Silently dropping a FAIL row because "the engineer said it's fine" loses the audit trail.
 - **A workflow with active `warnings` from its own validate/save response is not ready for acceptance testing, even if a job happens to run.** If Builder handed off a component that still carries schema-type warnings (object passed where string expected, etc.), treat that as a static-check failure and hand it back per Step 8 — don't let a "the job completed anyway" result paper over a structurally unsound build.
+- **An `InteractiveHTML` manual task mocked or skipped during testing is an untested page, not a tested one.** Mocking it (or any approach that only checks the job transitions past it) proves the task is wired, not that its HTML/CSS actually renders or that its `required` fields actually block submission — drive the real page per Step 6 before calling it covered.
