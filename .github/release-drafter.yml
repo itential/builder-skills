@@ -16,8 +16,8 @@ categories:
 change-template: '- $TITLE (#$NUMBER)'
 change-title-escapes: '\<*_&'
 
-# docs/ and chore/ branches are auto-labeled with skip-changelog by pr-labeler.yml and
-# left out of the release notes. The version comes from plugin.json (release-drafter.yml).
+# docs/ and chore/ branches get skip-changelog on merge and are left out of the release notes.
+# The label and the version (from plugin.json) are set in workflows/release-drafter.yml.
 exclude-labels:
   - 'skip-changelog'
 

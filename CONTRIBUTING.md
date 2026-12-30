@@ -244,7 +244,7 @@ Closes #123
 
 ## Pull Request Labels and Releases
 
-**Labels are applied automatically from your branch name** by `.github/workflows/pr-labeler.yml`. They group the release notes that [Release Drafter](https://github.com/release-drafter/release-drafter) keeps in a draft GitHub Release:
+**Labels are applied automatically from your branch name when your PR merges**, by `.github/workflows/release-drafter.yml`. They group the release notes that [Release Drafter](https://github.com/release-drafter/release-drafter) keeps in a draft GitHub Release:
 
 | Branch prefix | Label(s) applied | Release notes |
 |---|---|---|
