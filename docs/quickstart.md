@@ -152,7 +152,7 @@ Read an existing project and extract the spec and solution design.
 | Design | `solution-design.md` | Component inventory, adapter mappings, build plan |
 | Build | `assets/` | Delivered workflows, templates, configs |
 | Test | `test-plan.md`, `test-report.md` | Approved test plan + evidence per acceptance criterion |
-| As-Built | `as-built.md` | Delivered state, deviations, learnings |
+| As-Built | `as-built.md` | What is running, how to run it, what to do when it fails, changes from the design |
 
 Each artifact is approved by the engineer before the next stage begins.
 

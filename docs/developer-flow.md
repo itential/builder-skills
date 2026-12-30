@@ -109,8 +109,7 @@ spec-files/spec-*.md              Generic library spec (never modified)
         │  /solution-arch-agent: design
         ▼
 {use-case}/solution-design.md     Solution Design / LLD — approved
-        │                         (includes ## Sequence Diagram)
-{use-case}/diagrams/              Architecture diagram — optional draw.io
+        │                         (Section D: high-level flow + one flow per component)
         │
         │  /builder-agent: build
         ▼
@@ -127,12 +126,12 @@ spec-files/spec-*.md              Generic library spec (never modified)
         │
         │  /qa-agent: record
         ▼
-{use-case}/as-built.md            Delivered state, deviations, learnings, backed by test evidence
-                                  + ## As-Built appended to solution-design.md
+{use-case}/as-built.md            What is running: the design's flows corrected to what was built,
+                                  how to run it, failures, deviations, test evidence
                                   + ## Amendments appended to customer-spec.md (if scope changed)
 ```
 
-On rebuild: start from the reconciled artifacts — amended spec and as-built design are the new baseline.
+On rebuild: start from the amended spec and `as-built.md`. The as-built says what is running; the design says why.
 
 ---
 
@@ -150,52 +149,18 @@ On rebuild: start from the reconciled artifacts — amended spec and as-built de
 
 ---
 
-## Solution Design — Required Diagrams
+## Solution Flows — From Design to As-Built
 
-The solution design stage produces two diagrams alongside `solution-design.md`. Both are required before the engineer approves the design and build begins.
+A reader should understand the solution before seeing any task or JSON. Section D of `solution-design.md` explains it in two levels:
 
-### Sequence Diagram (Mermaid — embedded in `solution-design.md`)
+| Level | Shows |
+|---|---|
+| **High-level flow** | The whole solution in one diagram: what starts it, each phase, the systems it touches, every decision and every way it can end |
+| **Component flows** | One section per workflow, agent or LCM action: purpose, inputs and outputs, its own diagram, what it does on failure |
 
-A Mermaid sequence diagram is embedded directly in `solution-design.md` under a `## Sequence Diagram` heading. It shows the runtime flow: what triggers the automation, which workflows are called, which adapter tasks execute, what data is passed, and how errors are handled.
+The engineer approves these flows with the design, before anything is built. `/qa-agent` then copies them into `as-built.md` and corrects them to match what is running, so the design keeps what was planned and why, and the as-built says what was delivered.
 
-**Minimum elements to include:**
-- Trigger (API call, schedule, UI form submission)
-- Parent workflow and any child workflows (childJob tasks)
-- Each adapter task with the target system it calls
-- Key data passed between steps (job variables, task outputs)
-- Error paths and terminal states
-
-**Example structure:**
-
-```mermaid
-sequenceDiagram
-    actor Engineer
-    participant Workflow as Parent Workflow
-    participant ChildWF as Child Workflow
-    participant Adapter as Adapter (e.g. Netconf)
-    participant Device as Target Device
-
-    Engineer->>Workflow: Trigger (formData input)
-    Workflow->>ChildWF: childJob (variables)
-    ChildWF->>Adapter: adapter task (config payload)
-    Adapter->>Device: push configuration
-    Device-->>Adapter: response
-    Adapter-->>ChildWF: result
-    ChildWF-->>Workflow: job output
-    Workflow-->>Engineer: complete
-```
-
-### Architecture Diagram (draw.io — optional)
-
-A draw.io file at `{use-case}/diagrams/solution-architecture.drawio` provides a visual topology of the solution: platform components, adapter connections, and target systems. This is optional but recommended for complex solutions with multiple adapters or integrations.
-
-Reference it in `solution-design.md` under a `## Architecture Diagram` heading:
-
-```markdown
-## Architecture Diagram
-
-See [diagrams/solution-architecture.drawio](diagrams/solution-architecture.drawio).
-```
+Diagrams are Mermaid text inside the Markdown file, so they need no extra tool or image files. The rules and a worked example are in [`helpers/solution-flows.md`](../helpers/solution-flows.md).
 
 ### Artifact Placement
 
@@ -203,9 +168,7 @@ See [diagrams/solution-architecture.drawio](diagrams/solution-architecture.drawi
 {use-case}/
   customer-spec.md
   feasibility.md
-  solution-design.md        ← includes ## Sequence Diagram (Mermaid)
-  diagrams/
-    solution-architecture.drawio   ← optional
+  solution-design.md        ← Section D: high-level flow + component flows (Mermaid)
   assets/
   test-plan.md
   test-cases.json
