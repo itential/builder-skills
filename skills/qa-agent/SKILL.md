@@ -46,12 +46,12 @@ that relative path — e.g. `<this skill's folder>/assets/helpers/create/create-
 | | |
 |--|--|
 | **Engineer provides** | An approved `test-report.md` (all cases passing, or explicitly accepted residual issues) |
-| **Agent does** | Records delivered state, deviations from design, and learnings; updates design and spec where needed |
+| **Agent does** | Lists what is running, borrows the design's flows and corrects them to match, and records how to run it, what happens when it fails, deviations from design, and learnings; amends the spec where scope changed |
 | **Engineer action** | Signs off on the as-built record |
-| **Deliverable** | `as-built.md` + design/spec updates |
-| **Customer receives** | As-built record — delivered state, deviations from design with reasons, test evidence, and learnings. The baseline for future work on this use case. |
+| **Deliverable** | `as-built.md` + spec amendments |
+| **Customer receives** | As-built record — how the solution works in diagrams and plain language, how to run it, what to do when it fails, deviations from design with reasons, and test evidence. The baseline for future work on this use case. |
 
-As-Built is closeout documentation, backed by real test evidence instead of build-time narration. Design deviations update `solution-design.md` as an `## As-Built` section. Scope changes amend `customer-spec.md` with a dated `## Amendments` section.
+As-Built is closeout documentation, backed by real test evidence instead of build-time narration. Design deviations are recorded in `as-built.md` only; the approved design stays as it was. Scope changes amend `customer-spec.md` with a dated `## Amendments` section.
 
 ---
 
@@ -72,7 +72,7 @@ As-Built is closeout documentation, backed by real test evidence instead of buil
   .env                    ← credentials, read only by the auth helper — never open it
   use-case-memory.md      ← living context: IDs, decisions, gotchas — READ THIS FIRST
   customer-spec.md        ← approved HLD — Section 9: Acceptance Criteria
-  solution-design.md      ← approved LLD — Section D: Component Inventory (real IDs), Section F: Acceptance Criteria → Tests
+  solution-design.md      ← approved LLD — Section D: flows and Component Inventory (real IDs), Section F: Acceptance Criteria → Tests
   openapi.json, tasks.json, apps.json, adapters.json, applications.json
 ```
 
@@ -81,6 +81,7 @@ As-Built is closeout documentation, backed by real test evidence instead of buil
 **The only API calls the QA agent makes are:**
 - **Static checks** — `POST /workflow_engine/workflows/validate` (6.5.2+ deep validation), `GET` the built workflow/template JSON to run local `jq` checks
 - **Acceptance checks** — `POST /operations-manager/jobs/start`, `GET /operations-manager/jobs/{jobId}` for status and output
+- **As-built reads** — `GET /automation-studio/projects/{projectId}` (components, members), `GET /operations-manager/automations` and `/triggers`, `GET /mop/listATemplate/{name}`
 - **Re-auth** — on a 401 or 403, run `python3 <this skill's folder>/assets/helpers/auth.py {use-case} --force` and retry; never read `.env` yourself ("Auth Reuse" in `assets/AGENTS.md`)
 - **FlowAI agents** — read agents and tools for static checks; start sessions and read sessions and their messages for the test cases in the approved test plan. No agent create or update, and never complete a WorkCenter work item.
 
@@ -108,7 +109,8 @@ for a pending approval. Don't complete a work item to make a test pass.
 7. Write test-report.md     → pass/fail + evidence per case, rollup
 8. On failure                → hand back to /builder-agent with the exact failing case + evidence
 9. Re-run                   → after builder-agent reports a fix, re-run ONLY the previously-failed cases
-10. Write as-built.md        → once every case passes, or the engineer explicitly accepts a residual issue
+10. Write as-built.md        → once every case passes, or the engineer explicitly accepts a residual issue;
+                               start from what is on the platform, borrow the design's flows, correct them
 ```
 
 ### Step 1: Draft `test-plan.md`
@@ -193,7 +195,7 @@ When `/builder-agent` reports a fix, re-run **only the cases that previously fai
 
 ### Step 10: Write `as-built.md`
 
-Once every case passes, or the engineer explicitly accepts a residual known issue (documented as such, not silently dropped), update `use-case-memory.md` to `Stage: as-built` and write the as-built record. See format below.
+Once every case passes, or the engineer explicitly accepts a residual known issue (documented as such, not silently dropped), update `use-case-memory.md` to `Stage: as-built` and write the as-built record: list what is on the platform, borrow the matching flows from the design, and correct them. See `as-built.md` Format below.
 
 ---
 
@@ -291,17 +293,82 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 
 ## `as-built.md` Format
 
-```markdown
+The as-built tells a support engineer who wasn't on the project what is running, how to use it and
+what to do when it fails. It must make sense on its own: the design is locked when it is approved, so
+it can be wrong about what was delivered.
+
+**Start from what is running, not from the design.** Work in this order:
+
+1. **List what exists.** Read the project's components and the automations and triggers that start
+   them. Write the Components table from that list, with each name and ID as the platform shows them,
+   not as the design does. Something without an ID on the platform was not delivered: leave it out of
+   the table and out of Component Flows.
+2. **Compare that list with the design's Component Inventory (D2).** Each planned component that
+   doesn't exist, and each one that exists but wasn't planned, is a deviation. Find where the work of
+   a missing component went, such as into a step of the parent.
+3. **Describe each workflow that exists.** Borrow its section from D3 if the design has one, then
+   correct it from the live workflow: steps and branches from its tasks and transitions, inputs and
+   outputs from its `inputSchema` and `outputSchema`, checks from the command template's
+   `commands[].rules[]` or the task that does the check. If the design has no section for it, write
+   one following `assets/helpers/solution-flows.md`.
+4. **Borrow D1, D4 and D5 last**, and correct them to match steps 1 to 3.
+
+Every correction you make is a deviation. Write it in **Deviations from Design** with the reason. The
+builder records reasons in `use-case-memory.md`; if a reason isn't there, ask the engineer. Write "None"
+only after comparing every component, input, output and failure path.
+
+Link to the design for decisions and their reasons. Don't repeat them.
+
+Three things break a diagram: using `end` as an ID, a label without double quotes, and a label that
+starts with `1.` or `-`. Name each end after its outcome (`success`, `rejected`).
+
+````markdown
 # As-Built: {Use Case Name}
 
 **Delivered:** {date}
+**Platform / project:** {platform URL} — {project name} (`{project ID}`)
 **Test report:** test-report.md — {N}/{M} passed{, "N known residual issues accepted by engineer" if applicable}
+**Design:** solution-design.md — why it was built this way
 
-## Delivered Components
-{Component inventory from solution-design.md Section D, with final real IDs}
+## How It Works
+{D1, corrected: two to four plain sentences, then the high-level flow as a Mermaid `flowchart TD`}
+
+## How to Run It
+{Each way to start it: form, schedule, API or agent, and where to find it. Then the inputs with an example, the outputs and how to read the result, and who has access.}
+
+## Components and Dependencies
+{# | Component | Type | ID, from step 1. Every row has an ID. Then the adapters, gateway clusters and inventories it needs to be running.}
+
+## Component Flows
+{D3, corrected. One subsection like this for every workflow, agent and LCM action in the Components table. The parent's diagram is in How It Works.}
+
+### Pre-Check (1)
+{Purpose, in one sentence. Where it is called from.}
+
+| Direction | Name | Type | Required | Description | Example |
+|---|---|---|---|---|---|
+
+```mermaid
+flowchart TD
+    begin(["Called by the parent"]) --> read["Read the port<br/>from the switch"]
+    read --> free{"Port unused?"}
+    free -- "No" --> busy(["Returns ready: false, with the reason"])
+    free -- "Yes" --> ok(["Returns ready: true"])
+```
+
+**On failure:** {what it returns, and the state it leaves the target in}
+
+## Checks
+{One row per check before and after the change: Command or source | Rule | Flags (case, regex, severity) | What a pass means. Copy rules from the template; don't paraphrase them. Leave the section out if there are no checks.}
+
+## When Something Fails
+{D5, corrected: what fails, what happens, state the target is left in, who is told, how to recover}
+
+## Activate: {Integration Name}
+{One section per integration still pending, with the steps from /builder-agent's "As-Built: Activate Integration Section". Leave out if none are pending.}
 
 ## Deviations from Design
-{Anything that changed between the approved solution-design.md and what was actually built/tested — with the reason. If nothing deviated, say so explicitly.}
+{Design said | Delivered | Why, one row per difference found in steps 2 to 4. If there are none, say what was compared.}
 
 ## Test Evidence Summary
 {One line per acceptance criterion: met / met with a documented residual issue, pointing to test-report.md for detail}
@@ -310,10 +377,26 @@ Every FAIL row states what was handed back and when. Every re-run states what ch
 {Anything the engineer explicitly accepted rather than blocking delivery on — with the reason it was accepted and who accepted it}
 
 ## Learnings
-{Anything worth carrying into the next similar use case — a platform gotcha, a design decision that worked well or didn't}
+{What the next person to change this needs to know. Notes about how the project was run go in use-case-memory.md.}
+````
+
+**The customer receives this file, so write every section for them:**
+- Describe a problem by its cause and its fix, not by who reported it.
+- Leave out credentials, tokens, and internal ticket numbers the customer can't open.
+- Don't list individual tasks. Studio shows them, and a list here goes out of date.
+
+**Check it before asking for sign-off.** Every component has an ID that exists on the platform, every
+diagram matches the live workflow, and someone could run the solution and handle a failure from this
+file alone. Then run this; it only reads the file. Each line it prints is a broken diagram. Fix it and
+run it again until it prints nothing:
+
+```bash
+grep -nE '(^|[ >])end[[({]|[[({]"([0-9]+\.|-) ' {use-case}/as-built.md
 ```
 
-Design deviations get appended to `solution-design.md` as a dated `## As-Built` section — don't rewrite the locked plan. Scope changes get appended to `customer-spec.md` as a dated `## Amendments` section — same principle.
+**Record changes from the design only here.** Add one dated line under the title of `solution-design.md`
+(`> Delivered {date}. See as-built.md for what is running.`) and don't change the rest of the approved
+design. Scope changes get appended to `customer-spec.md` as a dated `## Amendments` section.
 
 ---
 

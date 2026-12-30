@@ -136,7 +136,7 @@ It reads `{use-case}/.env` (OAuth client credentials or username/password), writ
 9. Set project membership   → resolve spec members, PATCH immediately after import
 10. Test each component     → jobs/start, check results (component-level, not acceptance-level)
 11. Debug                   → check job.error, filesystem-first
-12. Reconcile               → diff built vs designed, update artifacts
+12. Reconcile               → compare built vs designed; fill in the IDs in §D, and record each change and its reason in use-case-memory.md
 13. Update memory file      → record IDs, decisions, gotchas, test results, open items
 14. Update this skill       → if you hit a platform behavior not documented here, add it before closing out
 15. Hand off to /qa-agent   → build is complete; real IDs are in solution-design.md §D
@@ -444,7 +444,7 @@ Then wire the adapter task's `body` to `"$var.e1a1.merged_object"`.
 ```
 If both success and error need to reach `workflow_end`, route error to an intermediate `newVariable` task first (JSON can't have duplicate keys).
 
-**Step 8: Add inputSchema/outputSchema.** List all job variables the workflow expects as input and produces as output.
+**Step 8: Add inputSchema/outputSchema.** List all job variables the workflow expects as input and produces as output. Use the names, types and required fields from that component's inputs and outputs in Section D3 of `solution-design.md`. If one has to change, record why in `use-case-memory.md`.
 
 **Step 9: Pre-submit checklist.**
 - [ ] Every task has a non-empty `description` field — schema-required on every task, easy to forget, and `POST /workflow_engine/workflows/validate` will reject a document missing it

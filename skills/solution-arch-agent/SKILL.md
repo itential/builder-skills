@@ -48,16 +48,16 @@ Feasibility confirms what is possible. Decision options: **feasible**, **feasibl
 | | |
 |--|--|
 | **Engineer provides** | Approved `feasibility.md` |
-| **Agent does** | Designs the execution model with the engineer (where LCM, FlowAgent and Gateway5 come in), then produces the implementation design — component inventory, adapter mappings, reuse decisions, build order, test plan |
+| **Agent does** | Designs the execution model with the engineer (where LCM, FlowAgent and Gateway5 come in), then produces the implementation design — the high-level flow, each component's flow with its inputs and outputs, adapter mappings, failure handling, build order, test plan |
 | **Engineer action** | Reviews and approves the solution design |
 | **Deliverable** | `solution-design.md` (Solution Design / LLD, approved) |
-| **Customer receives** | Solution Design / LLD — component inventory, adapter mappings, build order, and acceptance criteria mapped to tests. Nothing is built until this is signed off. |
+| **Customer receives** | Solution Design / LLD — how the solution works, in diagrams and plain language, what each component does, build order, and acceptance criteria mapped to tests. Nothing is built until this is signed off. |
 
 Design defines how it will be delivered. Nothing is built until this is approved.
 
 ### Design-Only Mode
 
-If requirements are unchanged but the implementation plan needs to change, invoke `/solution-arch-agent design-only`. Skips Feasibility. Reads existing `feasibility.md` as context and produces an updated `solution-design.md`.
+If requirements are unchanged but the implementation plan needs to change, invoke `/solution-arch-agent design-only`. Skips Feasibility. Reads existing `feasibility.md` as context and produces an updated `solution-design.md`. If the use case was already delivered, also read `as-built.md`: it says what is running and what changed from the last design.
 
 If `feasibility.md` has no Execution Capabilities section, run
 `scripts/pull-platform-data.py` and use `platform-summary.json` →
@@ -65,7 +65,7 @@ If `feasibility.md` has no Execution Capabilities section, run
 
 Use design-only mode when an agent-first phase comes back from `/flowagent-to-spec`
 as `{use-case}/<phase>-converted-spec.md`: design that phase's deterministic
-components from it, replace that phase's rows in Sections C–F, and leave the other
+components from it, replace that phase's rows and flows in Sections C–F, and leave the other
 phases as approved.
 
 ---
@@ -97,7 +97,7 @@ assets/spec-files/spec-*.md          ← Generic library spec (never modified)
         │
         │  /qa-agent: record as-built
         ▼
-{use-case}/as-built.md        ← Delivered state, deviations, learnings
+{use-case}/as-built.md        ← What is running, how to operate it, what changed from the design
 ```
 
 ---
@@ -321,20 +321,31 @@ Follow the spec:
 
 ### Produce `{use-case}/solution-design.md`
 
-**Write the file to disk** using the Write tool. Contents:
+Write it for someone who has read the spec but doesn't know the platform. They should understand the
+whole solution from D1 before they reach any component detail. **Write the file to disk** with these
+sections:
+
+| Section | Answers |
+|---|---|
+| A. Environment Summary | Which platform, adapters and gateways this runs on |
+| B. Requirements Resolution | How each spec requirement is met |
+| C. Design Decisions | What was chosen, and why |
+| D. Solution Flow | How it works: the whole flow, then each component |
+| E. Implementation Plan | What is built in which order, and how each piece is tested |
+| F. Acceptance Criteria → Tests | How each criterion is proven |
+| G. Risks and Open Items | What could go wrong, and what is still undecided |
+
+Keep these letters: `/builder-agent` and `/qa-agent` look sections up by them.
 
 **A. Environment Summary** — one paragraph
 
 **B. Requirements Resolution**
-```
-┌─────────────────────────────────────────┬────────┬──────────────────────────────┐
-│ Spec Requirement                        │ Status │ Resolution                   │
-├─────────────────────────────────────────┼────────┼──────────────────────────────┤
-│ Execute CLI commands on devices         │ ✓      │ MOP app + AutomationGateway  │
-│ ITSM / ticketing                        │ ✓      │ ServiceNow adapter           │
-│ Monitoring                              │ ✗      │ SKIP — engineer handles      │
-└─────────────────────────────────────────┴────────┴──────────────────────────────┘
-```
+
+| Spec requirement | Status | Resolution |
+|---|---|---|
+| Execute CLI commands on devices | ✓ | MOP app + AutomationGateway |
+| ITSM / ticketing | ✓ | ServiceNow adapter |
+| Monitoring | ✗ | SKIP — engineer handles |
 
 **C. Design Decisions**
 
@@ -343,72 +354,97 @@ one row per spec phase — for an LCM resource, one row per action instead (crea
 modify, delete…), with the spec phases it runs under Why. "Runs as" is what runs
 in production; "Delivery path" is how it gets built. The example is illustrative —
 fill the rows from this spec's answers:
-```
-┌──────────────────────┬──────────────────────────┬───────────────┬──────────────────────────────────────────┐
-│ Phase / action       │ Runs as                  │ Delivery path │ Why                                      │
-├──────────────────────┼──────────────────────────┼───────────────┼──────────────────────────────────────────┤
-│ Create rule          │ LCM action (Firewall     │ Direct        │ Rules are reviewed and removed later;    │
-│                      │ Rule model — new)        │               │ runs phases 1–4                          │
-│ Remove rule          │ LCM action               │ Direct        │ Teardown from the instance record        │
-│ Diagnose blocked     │ Workflow                 │ Agent first   │ Procedure not written down; read tools   │
-│ traffic              │                          │ (engineer's   │ exist; engineer chose to prove it first  │
-│                      │                          │ choice)       │                                          │
-│ Push to firewalls    │ Gateway5 service (reuse) │ Direct        │ Existing Ansible playbook, netops team   │
-│                      │                          │               │ maintains it                             │
-└──────────────────────┴──────────────────────────┴───────────────┴──────────────────────────────────────────┘
-```
+
+| Phase / action | Runs as | Delivery path | Why |
+|---|---|---|---|
+| Create rule | LCM action (Firewall Rule model — new) | Direct | Rules are reviewed and removed later; runs phases 1–4 |
+| Remove rule | LCM action | Direct | Teardown from the instance record |
+| Diagnose blocked traffic | Workflow | Agent first (engineer's choice) | Procedure not written down; read tools exist; engineer chose to prove it first |
+| Push to firewalls | Gateway5 service (reuse) | Direct | Existing Ansible playbook, netops team maintains it |
+
 Put cross-cutting concerns (throttling, per-device serialization) in the
 decisions table below.
 
 Then the other decisions:
-```
-┌─────────────────────────────────────┬────────────────────────────────────────┐
-│ Decision                            │ In This Environment                    │
-├─────────────────────────────────────┼────────────────────────────────────────┤
-│ ITSM integration                    │ ServiceNow — create incidents          │
-│ Naming convention                   │ VLAN_{id}_{site} (customer standard)   │
-└─────────────────────────────────────┴────────────────────────────────────────┘
-```
 
-**D. Modular Design — Decompose First**
+| Decision | In this environment | Why |
+|---|---|---|
+| ITSM integration | ServiceNow — create incidents | Only ITSM adapter on the platform |
+| Naming convention | VLAN_{id}_{site} | Customer standard |
 
-Before listing components, decide the parent/child split. For a parent agent
-with child agents, list each child as its own agent with its own job and inputs,
-and cover in Section F how the parent handles a child that fails or stops and
-any step that waits for a person. For workflow designs, ask for each phase:
+**D. Solution Flow**
+
+Read `assets/helpers/solution-flows.md` before writing this section. It has the
+diagram rules and a worked example of every part below.
+
+**Decide the parent/child split first.** Ask for each phase:
 
 - Can it be run and tested independently? → **Child workflow**
 - Does it make sense to reuse it in other use cases? → **Child workflow**
 - Does it loop over multiple items? → **Child workflow with `loopType`**
-- Is it a one-off step that only makes sense in this flow? → **Task in orchestrator**
+- Is it a one-off step that only makes sense in this flow, or a single task such as updating a ticket or asking for approval? → **Task in orchestrator**
 
-**Workflow rule:** Each logical phase becomes a child workflow. The orchestrator sequences them via childJob. This makes every phase independently testable before the orchestrator is built. It doesn't apply to parent and child agents.
+**Workflow rule:** Each phase that passes one of the first three questions becomes a child workflow. The orchestrator sequences them via childJob. This makes every phase independently testable before the orchestrator is built. It doesn't apply to parent and child agents: list each child as its own agent with its own job and inputs, and cover in Section F how the parent handles a child that fails or stops and any step that waits for a person.
 
-**Example decomposition:**
-```
-Spec phases → Component split
-─────────────────────────────────────────────────────────
-Pre-flight validation        → Child: Pre-Flight Check
-Execute change               → Child: Execute Change
-Verify propagation           → Child: Verify Propagation
-Rollback on failure          → Child: Rollback
-Notifications + ticket close → Tasks in orchestrator
-```
+Then write five parts:
 
-The orchestrator is always the last thing built, after all children are tested.
+- **D1. How It Works** — two to four plain sentences, then the high-level flow as a Mermaid diagram, not text arrows or a drawn box chart. Show what starts it, each phase in order, the systems it touches, every decision and every way it can end:
 
-**D. Component Inventory**
-```
-┌────┬──────────────────────────────┬─────────────────────┬──────────┐
-│ #  │ Component                    │ Type                │ Action   │
-├────┼──────────────────────────────┼─────────────────────┼──────────┤
-│ 1  │ Pre-Check                    │ Command Template    │ Build    │
-│ 2  │ Backup workflow              │ Child Workflow      │ Reuse    │
-│ 3  │ Orchestrator                 │ Parent Workflow     │ Build    │
-└────┴──────────────────────────────┴─────────────────────┴──────────┘
-```
+  ```mermaid
+  flowchart TD
+      begin(["Engineer submits the form"]) --> pre[["Pre-Check (1)<br/>reads the switch"]]
+      pre --> ready{"Safe to change?"}
+      ready -- "No" --> rejected(["Rejected: nothing changed"])
+      ready -- "Yes" --> apply[["Apply Config (2)<br/>to the switch"]]
+      apply --> success(["Success: ticket closed"])
+  ```
 
-When the execution model calls for them, use these types: `LCM Resource Model`,
+  Three things break a diagram, here and in D3: using `end` as an ID, a label without double quotes, and a label that starts with `1.` or `-`. Name each end after its outcome (`success`, `rejected`). Don't add colors or `style` lines.
+
+- **D2. Component Inventory** — every component, with the numbers used in D1. Leave ID empty; `/builder-agent` fills it in:
+
+  | # | Component | Type | Action | ID |
+  |---|---|---|---|---|
+  | 0 | Orchestrator | Parent Workflow | Build | |
+  | 1 | Pre-Check | Child Workflow | Build | |
+  | 2 | Apply Config | Child Workflow | Build | |
+  | 3 | Config Backup | Child Workflow | Reuse | `<existing id>` |
+
+- **D3. Component Flows** — fill in this template for every workflow, agent and LCM action built here. Draw the diagram even when the steps are few; a numbered list of steps doesn't replace it:
+
+  ````markdown
+  #### Pre-Check (1)
+
+  {Purpose, in one sentence. Where it is called from.}
+
+  | Direction | Name | Type | Required | Description | Example |
+  |---|---|---|---|---|---|
+  | In | `device` | string | Yes | Device name in Inventory Manager | `atl-sw-01` |
+  | Out | `ready` | boolean | | True when the change is safe to make | `true` |
+
+  ```mermaid
+  flowchart TD
+      begin(["Called by the orchestrator"]) --> read["Read the port<br/>from the switch"]
+      read --> free{"Port unused?"}
+      free -- "No" --> busy(["Returns ready: false, with the reason"])
+      free -- "Yes" --> ok(["Returns ready: true"])
+  ```
+
+  **On failure:** {what it returns, and the state it leaves the target in}
+  ````
+
+  The orchestrator is already drawn in D1, so give it only its trigger, inputs and outputs. A task inside the orchestrator needs no section of its own.
+- **D4. Adapter and Gateway Mappings** — `app` is the type name from `apps.json`, `adapter_id` the instance from `adapters.json`; for a gateway task, put the cluster ID in the instance column:
+
+  | System | `app` | Instance | Tasks or services used | Used by |
+  |---|---|---|---|---|
+  | ServiceNow | `Servicenow` | `ServiceNow` | `createChangeRequest` | 0 |
+
+- **D5. Failure Handling** — one table for the whole solution: what fails, what happens, what state the target is left in, who is told, how to recover.
+
+**Match the detail to the solution.** With one workflow and no children, D1 and D3 share one diagram. Never leave out inputs and outputs or D5.
+
+When the execution model calls for them, use these inventory types: `LCM Resource Model`,
 `LCM Action` (on a new or existing model), `Agent`, `Agent Tool Decorator`,
 `Gateway5 Service`, `Inventory`. List an existing resource model, agent or service
 the design builds on with Action `Reuse` or `Extend`.
@@ -450,15 +486,36 @@ For a phase built agent first, plan both stages now:
 
 **F. Acceptance Criteria → Tests** — map each criterion to how to verify it. This is a first-pass mapping — `/qa-agent` refines it into an executable `test-plan.md` once real IDs exist after Build, but the verification *method* per criterion should be decided now, while the design is fresh.
 
+**G. Risks and Open Items** — risks from the spec and any the design adds, each with how it is handled; then each open question, who answers it and what it blocks. Say "None" if there are none.
+
+### Check the Design Before Presenting
+
+Run this first; it only reads the file. Each line it prints is a broken diagram. Fix it and run it again until it prints nothing:
+
+```bash
+grep -nE '(^|[ >])end[[({]|[[({]"([0-9]+\.|-) ' {use-case}/solution-design.md
+```
+
+Then read `solution-design.md` back and fix any of these:
+
+- D1, or any workflow, agent or LCM action in D3, has no `mermaid` diagram or no inputs and outputs table.
+- D1 can't be followed without reading D3, or shows more than about 10 steps and decisions.
+- A child workflow in D1 has no matching number and name in D2 and D3, or the reverse.
+- A decision in a diagram has an unlabelled branch, or a branch that leads nowhere.
+- A component's required input isn't produced by the trigger, the parent or an earlier step.
+- A way to fail in D1 or D3 has no row in D5.
+- An adapter, app or device in the diagrams isn't in D4 or the feasibility assessment.
+
 ### Present for Review
 
 **Present the full solution design. Do NOT proceed to build until approved.**
 
-Walk through each section:
+Start with D1: explain the high-level flow in your own words and ask if that is how it should work. Then walk through the rest:
 - Execution model: "[Phase] runs as [model], built [agent first / direct], because [answer or inventory fact]. Agree?"
 - Requirements: "I'll use [adapter/app]. Correct?"
 - Decisions: "The spec says [X], I'll do [Y]. Sound right?"
-- Components: "Reuse this? Build that? Skip this?"
+- Components: "Reuse this? Build that? Skip this?" For each child flow: "It takes [inputs], does [steps], returns [outputs]. Anything missing?"
+- Failures: "If [step] fails, it [does this] and tells [person]. Is that right?"
 - Plan: "Here's the build order. Agree?"
 
 The engineer may:
