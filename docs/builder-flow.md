@@ -267,7 +267,7 @@ These were discovered through testing. The import format differs from create/exp
 POST /automation-studio/projects/import
 ```
 
-With the assembled payload. Response:
+With the assembled payload, plus `"requireAllAssetsValid": true` beside `project` (only when the platform's `openapi.json` lists that option for this endpoint). With it, the platform validates every asset before it saves or deletes anything: one invalid asset means HTTP 400 and nothing is written. Response on success:
 ```json
 {
   "message": "Successfully imported project",
@@ -276,13 +276,15 @@ With the assembled payload. Response:
 }
 ```
 
-**Check `metadata.failedComponents`** — if any components failed, they'll be listed here with the reason. A successful import has an empty array.
+**Check `metadata.failedComponents`** — if any components failed, they'll be listed here with the reason. A successful import has an empty array. If it lists any, show the dropped-assets banner from the builder skill ("After HTTP 200") first in the message, repeat it in the final summary, and don't call the build delivered.
+
+**If the response is HTTP 400 with `metadata.invalidAssets`**, nothing was saved and an existing project is untouched. Show the blocking banner (a box with a ❌ title that says what is wrong, one line on what needs to change, and the choices; it does not list the assets) and ask them to choose "fix" (you make the changes you worked out, tell them what you changed, and re-import), "details" (you change nothing and explain, per asset, what is wrong in plain words and the exact change you would make), "leave it" (you change nothing so they can edit it) or "import anyway"; never fix an asset on your own. Hard gate: never import a project that has invalid assets unless the engineer's reply is exactly the project's name wrapped in double quotes and nothing else (`"<name>"`; the blocking banner asks for it on every rejected import; case-sensitive; "yes" or "import anyway" doesn't count, and the skill writing the name for them doesn't count). Only then send the same payload with `"requireAllAssetsValid": false`. If the name doesn't match, import nothing and ask again. Missing references are the engineer's decision, like invalid assets: show the warning banner (a ⚠️ box that says what is missing) and wait for `fix` (you import the missing items, then import the project again), "leave it", or the project name in quotes to import without them, which sends `"skipReferenceValidation": true`. If `GET /automation-studio/projects/{id}` returns 401 (the project exists but this account cannot view it), show the no-access banner and wait for the same reply. Do not make the membership PATCH after a 400, because no project exists. On a platform whose `openapi.json` doesn't list the option, send the import without it and treat a non-empty `failedComponents` as a partial import. Full rules: SKILL.md "Import with `requireAllAssetsValid`".
 
 Save the import payload to `{use-case}/project-import.json` for reference. If the project `_id` already exists on the platform, do not re-import this saved file as is: follow the pre-import comparison in the builder skill first.
 
-### Set project membership (immediately after import)
+### Set project membership (immediately after a successful import)
 
-Import sets the OAuth service account as project owner — not the UI user from the spec. PATCH membership immediately to grant the correct owners/editors access.
+Import sets the OAuth service account as project owner — not the UI user from the spec. PATCH membership immediately to grant the correct owners/editors access. This applies once the project exists (HTTP 200); after a 400 from `requireAllAssetsValid` there is no project, so skip it until a later import succeeds.
 
 1. Build a membership lookup table by scanning existing projects (the list endpoint doesn't include usernames — individual GETs are required). See SKILL.md "Resolve membership references from spec" for the full procedure.
 2. Match spec members to platform reference IDs using the lookup table.

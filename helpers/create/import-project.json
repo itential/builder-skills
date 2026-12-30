@@ -1,7 +1,9 @@
 {
   "_comment": "Import a project with all assets atomically. Pre-compute _id so childJob @projectId: refs can be wired before push.",
-  "_membership_warning": "MANDATORY: After import, PATCH membership immediately. Import sets the OAuth service account as owner \u2014 not the UI user from the spec. See SKILL.md 'Resolve membership references from spec' for the lookup pattern.",
-  "_usage": "POST /automation-studio/projects/import",
+  "_membership_warning": "MANDATORY: After a SUCCESSFUL import (HTTP 200), PATCH membership immediately. Import sets the OAuth service account as owner \u2014 not the UI user from the spec. After an HTTP 400 nothing was saved, so there is no project to PATCH. See SKILL.md 'Resolve membership references from spec' for the lookup pattern.",
+  "_usage": "POST /automation-studio/projects/import. Send only 'project' and 'requireAllAssetsValid' (drop every key that starts with an underscore).",
+  "_requireAllAssetsValid": "true = the platform validates every asset first and answers 400 with metadata.invalidAssets, saving nothing, if any is invalid. Send it only if openapi.json lists it for this endpoint. Use false only if the engineer's reply is exactly the project's name wrapped in double quotes and nothing else, case-sensitive. See SKILL.md 'Import with requireAllAssetsValid'.",
+  "requireAllAssetsValid": true,
   "_id_generation": "python3 -c \"import secrets; print(secrets.token_hex(12))\"",
   "_uuid_generation": "python3 -c \"import uuid; print(uuid.uuid4())\"",
   "project": {
