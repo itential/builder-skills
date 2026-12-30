@@ -5,6 +5,8 @@ release tag — what every tool's update installs.
 
 ## Unreleased
 
+## 2.5.0
+
 - Changed the solution design to explain the solution as flows. `solution-arch-agent` now writes a high-level flow diagram, then one section per workflow, agent or LCM action with its purpose, inputs, outputs and own diagram, plus adapter mappings, a failure-handling table, and risks and open items. The rules and a worked example are in the new `helpers/solution-flows.md`
 - Changed `qa-agent`'s `as-built.md` to start from what exists on the platform, then borrow the design's flows and correct them to match. It adds how to run the solution, its checks and their flags, what happens when something fails, and the steps for pending integrations. Changes from the design are now recorded only in `as-built.md`, not also in `solution-design.md`
 - Filled in the polling-loop guidance from a live test. `builder-agent` now explains how to build the poll cap and what each pass really costs. It also says the validator's warning on the loop's `delay` task is expected and doesn't block delivery. `flowagent` records that a workflow tool held for 340 seconds without a timeout and returned one result
