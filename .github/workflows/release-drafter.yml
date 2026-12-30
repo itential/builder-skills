@@ -1,9 +1,13 @@
 name: Release Drafter
 
-# Maintains a draft GitHub Release that accumulates notes from merged PRs (grouped by the
-# labels pr-labeler.yml applies). The draft's version is the one in plugin.json, so the
+# Labels each merged PR from its branch prefix, then updates a draft GitHub Release whose
+# notes are grouped by those labels. The draft's version is the one in plugin.json, so the
 # release tag always matches the plugin version. Publishing the release (and its tag) is
 # a manual step -- see CONTRIBUTING.md -> Releasing.
+#
+# Labels are added here, after the merge, because a workflow triggered by a fork's
+# `pull_request` event can't write labels, and GitHub blocks `pull_request_target` on public
+# repositories by default. A push to main has write access and never runs a PR's own code.
 
 on:
   push:
@@ -14,9 +18,50 @@ permissions:
   pull-requests: read
 
 jobs:
+  # feature/ -> feature, fix/ -> fix, refactor/ -> refactor,
+  # docs/ -> documentation + skip-changelog, chore/ -> chore + skip-changelog
+  label-merged-pr:
+    name: Label merged PR
+    if: github.repository == 'itential/builder-skills'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Apply label from branch prefix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq 'map(select(.merged_at != null))[0] | select(. != null) | "\(.number) \(.head.ref)"')
+          if [ -z "$pr" ]; then
+            echo "No merged PR for $SHA, nothing to label."
+            exit 0
+          fi
+          number="${pr%% *}"
+          branch="${pr#* }"
+
+          case "${branch%%/*}" in
+            feature)  labels="feature" ;;
+            fix)      labels="fix" ;;
+            refactor) labels="refactor" ;;
+            docs)     labels="documentation,skip-changelog" ;;
+            chore)    labels="chore,skip-changelog" ;;
+            *)
+              echo "No label for branch '$branch', skipping."
+              exit 0
+              ;;
+          esac
+
+          echo "Labelling #$number: $labels"
+          gh pr edit "$number" --repo "$REPO" --add-label "$labels"
+
   update-draft-release:
     name: Update draft release
-    if: github.repository == 'itential/builder-skills'
+    needs: label-merged-pr
+    # Still update the draft if labelling failed; the PR then appears ungrouped.
+    if: ${{ !cancelled() && github.repository == 'itential/builder-skills' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
