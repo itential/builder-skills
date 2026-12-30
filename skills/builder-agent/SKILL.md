@@ -2593,14 +2593,14 @@ childJob -> query (extract taskStatus from job_details) -> evaluation (== "succe
 
 **`InteractiveHTML` requires Platform 6.5.2+** — check the target platform's version before proposing it in a design; it doesn't exist on anything earlier. For the full field reference (writing a reliable `body`, the no-JavaScript/native-validation-only constraint, how the export is nested, checkbox export semantics, how operators actually open it, and the engineer-confirmed-only pattern for embedding an image), see `assets/helpers/interactive-html-tasks.md`.
 
-**ViewHTML** — renders an HTML string in a modal for operator review. Requires specific fields or it becomes a draft workflow:
+**ViewHTML** — renders an HTML string in a modal for operator review. Only `view` is actually
+required:
 ```json
 {
   "name": "ViewHTML", "canvasName": "ViewHTML",
-  "location": "Application", "locationType": null, "app": "WorkFlowEngine",
+  "location": "Application", "app": "WorkFlowEngine",
   "type": "manual", "displayName": "Tools",
   "view": "/workflow_engine/task/ViewHTML",
-  "taskVersion": 2, "hostApp": "@itential/app-operations_manager",
   "variables": {
     "incoming": {
       "header": "Report Title",
@@ -2610,11 +2610,16 @@ childJob -> query (extract taskStatus from job_details) -> evaluation (== "succe
       "btn_failure": ""
     },
     "outgoing": {}
-  },
-  "actor": "Pronghorn"
+  }
 }
 ```
-`view`, `taskVersion: 2`, and `hostApp` are all **required** — omitting any one causes "Manual Tasks require 'view' key" draft error.
+Missing `view` (sibling of `name`, `type`, `app` — not inside `variables`) causes "Manual Tasks
+require 'view' key" at validate time. **`taskVersion`/`hostApp`/`actor` are not required** —
+corrects an earlier version of this doc that claimed all three were. Confirmed on a live Platform
+6.7.0: a bare task (no `taskVersion`, no `hostApp`, no `actor` — matching the real bundled example
+below) and a task carrying all three both validated clean and ran a real job to `running`,
+with no draft/validation difference between them either way. If you're hand-building one and
+unsure, leave them out — a real bundled `ViewHTML` example never sets them (see below).
 
 **Read a live ViewData example** — `vendor-cisco-ios.json` doesn't actually contain one (confirmed: 0 matches); use `vendor-servicenow.json` instead, which has several real ones in production:
 ```bash
